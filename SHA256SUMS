@@ -1,0 +1,16 @@
+b4b13791b683a145575bae58e391468a520769a6922ae18ca8e643ae870fa53f  files/RustyRemote-0.1.0-android-arm64-v8a.apk
+c9617b741703c90297346e17b330f651f35baed3e7b1e907a2a56f5365a3ae05  files/RustyRemote-0.1.0-android-armeabi-v7a.apk
+6fe72e421ce0a5c2a6e0d5850c888de7bfdf7877744f70d972a07cb82e0fe687  files/RustyRemote-0.1.0-android-universal.apk
+8e277a29fd3ee07f275d8950f2bef33cc56ff5f7ff46b2d825dd645d988b0ad6  files/RustyRemote-0.1.0-android-x86_64.apk
+65748a5187e495a1f4233b18131bb15bef6ac44c920efc1eeff2310df54f86d5  files/RustyRemote-0.1.0-linux-aarch64.tar.gz
+5b902d7ddb48ea62236ab3c93c124672b326972af36148320e581f3cadfa648b  files/RustyRemote-0.1.0-linux-amd64.deb
+9b82e11ef1f169da96afa030f9c035fae6b79a1f5ad6da14d3c58ebc59ec5990  files/RustyRemote-0.1.0-linux-arm64.deb
+ccf30962819b4894f13a7691aaa7b0274edc02b37dad665137f8f92f07c60714  files/RustyRemote-0.1.0-linux-armhf.deb
+40bcf58edd2a11078fb7b21013a6f6f49a66a9bcb9ece9d7e72c2bcd61c03ee8  files/RustyRemote-0.1.0-linux-armv7.tar.gz
+622efef97a5f249ab24be5011571b6a61c049b2dce62cbbd31606ae812301c56  files/RustyRemote-0.1.0-linux-x86_64.tar.gz
+e282e9f61898b4cc02c83bf15df9b88f26019401728ee65579e8f10507d1e33b  files/RustyRemote-0.1.0-windows-arm64-portable.exe
+968dc34fd43e5c4e2551ea9295e8d22e0761f11cd35892ded9ed57c9eeefb33e  files/RustyRemote-0.1.0-windows-arm64-setup.exe
+33a8de834e6c4cc0523ff1c8e8cb872c25bb6c9194d4e0fb9ad67036f1be6602  files/RustyRemote-0.1.0-windows-x64-portable.exe
+bbe4524e530a6b9ba82593393bc43aece392fc8ad36b30989d3fc8448a1c1796  files/RustyRemote-0.1.0-windows-x64-setup.exe
+864e3d78233ec3aeff0e857f2ae3daf0b94f4119a608598c2bf358ca2a32649c  files/RustyRemote-0.1.0-windows-x86-portable.exe
+306d6b4cce6ac6bc4396d8446d8d987ba2ce8b4370104ec4df64e13e6d2616c0  files/RustyRemote-0.1.0-windows-x86-setup.exe
