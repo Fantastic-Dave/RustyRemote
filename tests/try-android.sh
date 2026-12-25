@@ -1,8 +1,8 @@
 #!/bin/bash
 # Installs the app on a running emulator, points it at the stand-in servers, and touches its way around.
 set -x; P=io.github.fantasticdave.rustyremote; mkdir -p shots
-(python3 tests/stand-in.py q 200 &) ; (python3 tests/stand-in.py t 20 &)
-adb root; sleep 3; adb wait-for-device; adb install -r out/*-x86_64.apk
+python3 tests/stand-in.py q 200 >/dev/null 2>&1 & Q=$!; python3 tests/stand-in.py t 20 >/dev/null 2>&1 & T=$!; trap 'kill $Q $T' EXIT
+adb root; sleep 3; timeout 60 adb wait-for-device; adb install -r out/*-x86_64.apk
 shot() { adb exec-out screencap -p > shots/$1.png; }
 adb shell am start -W -n $P/.MainActivity; sleep 6; shot 0-empty; adb shell am force-stop $P
 U=$(adb shell stat -c %U /data/data/$P | tr -d '\r'); echo '{"profiles":[{"id":1,"name":"Seedbox","host":"10.0.2.2","port":8080,"user":"a","pass":"b"},{"id":2,"name":"NAS","kind":"Transmission","host":"10.0.2.2","port":9091}],"active":1}' > s.json; adb push s.json /data/local/tmp/s.json

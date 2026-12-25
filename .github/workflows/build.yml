@@ -90,6 +90,7 @@ jobs:
     name: Try it on Android
     needs: android
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     strategy: { fail-fast: false, matrix: { api: [26, 35] } }
     steps:
       - uses: actions/checkout@v4
@@ -103,3 +104,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "pictures-android-${{ matrix.api }}", path: shots }
+  # Pictures and unsigned APKs, on a branch of their own that's replaced each time. The APKs are signed elsewhere, because the key isn't on GitHub.
+  outbox:
+    name: Leave the results on a branch
+    needs: [try-windows, try-android]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: box }
+      - run: |
+          rm -rf box/exe-*; git switch --orphan outbox; git add box; git -c user.name=build -c user.email=build@users.noreply.github.com commit -qm "Results of ${{ github.sha }}"; git push -f origin outbox
