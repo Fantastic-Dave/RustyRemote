@@ -8,6 +8,7 @@ Control [qBittorrent](https://www.qbittorrent.org) and [Transmission](https://tr
 
 ![On a phone](docs/phone.png)
 ![On a computer](docs/computer.png)
+![Colours and layouts](docs/looks.png)
 
 ## What it does
 

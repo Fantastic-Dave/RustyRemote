@@ -24,7 +24,7 @@ export global App {
 component Count inherits Rectangle { in property <string> text; in property <color> tint: T.sub; min-width: t.preferred-width; t := Txt { text: root.text; font-family: T.figures; font-weight: 600; font-size: 15px; color: root.tint; vertical-alignment: center; height: 100%; width: 100%; horizontal-alignment: right; } }
 
 component Speed inherits HorizontalLayout { in property <bool> down; in property <string> text; spacing: 2px; Icon { source: root.down ? Ic.down : Ic.up; size: 13px; tint: T.tone(root.down ? 1 : 2); y: 3px; } Count { text: root.text; tint: T.tone(root.down ? 1 : 2); } }
-component Bar inherits Rectangle { in property <float> at; in property <int> tone; height: 8px; border-radius: 4px; background: T.line; clip: true; Rectangle { x: 0px; border-radius: 4px; width: parent.width * clamp(root.at, 0, 1); background: T.tone(root.tone); } }
+component Bar inherits Rectangle { in property <float> at; in property <int> tone; height: 8px; border-radius: 4px; background: T.palette == 5 ? T.hover : T.line; clip: true; Rectangle { x: 0px; border-radius: 4px; width: parent.width * clamp(root.at, 0, 1); background: T.tone(root.tone); } }
 
 // One torrent. mode: 0 two lines, 1 a line of the table, 2 one narrow line, 3 with all its facts, 4 a card.
 component TorrentRow inherits Rectangle {
