@@ -63,7 +63,7 @@ That's all for a computer with Rust. For the rest, `.github/workflows/build.yml`
 | `core/examples/live.rs` | Tests against a real server. It changes the server's data |
 | `tests/stand-in.py` | Pretend servers with any number of torrents |
 
-To publish a version: raise `version` in `Cargo.toml` and push. Every push builds all files and leaves them on the `outbox` branch, with the APKs unsigned. Sign those, then attach everything to a release tagged like `v0.2.0`. The updater finds the files by the ends of their names. Mark a release as a pre-release to have the app call it untested.
+To publish a version: raise `version` in `Cargo.toml` and push. Every push builds all files and leaves them on the `outbox` branch, with the APKs unsigned. Sign those, put everything on the `ready` branch, and run the Publish release workflow by hand. The updater finds the files by the ends of their names. Mark a release as a pre-release to have the app call it untested.
 
 ## Licence
 

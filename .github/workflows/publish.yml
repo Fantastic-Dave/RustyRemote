@@ -1,0 +1,19 @@
+name: Publish release
+# Run by hand by the owner. Takes the signed files from the "ready" branch.
+on: workflow_dispatch
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: ready }
+      - run: sha256sum -c SHA256SUMS && for f in files/*.apk; do $ANDROID_HOME/build-tools/35.0.0/apksigner verify --min-sdk-version 26 "$f" || exit 1; done
+      # A draft until every file is there, then a pre-release, which the app calls untested.
+      - run: |
+          T=$(cat TAG); gh release create "$T" --draft --prerelease --target "$(cat COMMIT)" --title "Rusty Remote ${T#v} (untested)" --notes-file NOTES.md
+          gh release upload "$T" files/* && gh release edit "$T" --draft=false
+      - uses: actions/checkout@v4
+      - name: Look for it the way the app does
+        run: sleep 10; cargo run -q -p rustyremote-core --example update
