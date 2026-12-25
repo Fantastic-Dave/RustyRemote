@@ -15,11 +15,11 @@ jobs:
       - name: Against old and new versions of both
         run: |
           fail=0
-          q() { docker rm -f s >/dev/null 2>&1; docker run -d --name s -p 8080:8080 -e WEBUI_PORT=8080 lscr.io/linuxserver/qbittorrent:$1 >/dev/null || { echo "::error::no image $1"; fail=1; return; }
-            P=adminadmin; for i in $(seq 40); do sleep 2; X=$(docker logs s 2>&1 | grep -oE 'temporary password is provided for this session: \S+' | awk '{print $NF}'); [ -n "$X" ] && P=$X && break; done; sleep 3
-            echo "::group::qBittorrent $1"; timeout 300 target/debug/examples/live qbittorrent 127.0.0.1:8080 admin "$P" || { fail=1; bad="$bad qbittorrent:$1"; docker logs s 2>&1 | tail -20; }; echo "::endgroup::"; }
-          t() { docker rm -f s >/dev/null 2>&1; docker run -d --name s -p 9091:9091 -e USER=me -e PASS=secret lscr.io/linuxserver/transmission:$1 >/dev/null || { echo "::error::no image $1"; fail=1; return; }
+          q() { docker rm -f srv >/dev/null 2>&1; docker run -d --name srv -p 8080:8080 -e WEBUI_PORT=8080 lscr.io/linuxserver/qbittorrent:$1 >/dev/null || { echo "::error::no image $1"; fail=1; return; }
+            P=adminadmin; for i in $(seq 40); do sleep 2; X=$(docker logs srv 2>&1 | grep -oE 'temporary password is provided for this session: \S+' | awk '{print $NF}'); [ -n "$X" ] && P=$X && break; done; sleep 3
+            echo "::group::qBittorrent $1"; timeout 300 target/debug/examples/live qbittorrent 127.0.0.1:8080 admin "$P" || { fail=1; bad="$bad qbittorrent:$1"; docker logs srv 2>&1 | tail -20; }; echo "::endgroup::"; }
+          t() { docker rm -f srv >/dev/null 2>&1; docker run -d --name srv -p 9091:9091 -e USER=me -e PASS=secret lscr.io/linuxserver/transmission:$1 >/dev/null || { echo "::error::no image $1"; fail=1; return; }
             for i in $(seq 30); do sleep 1; curl -s -o /dev/null 127.0.0.1:9091 && break; done; sleep 2
-            echo "::group::Transmission $1"; timeout 300 target/debug/examples/live transmission 127.0.0.1:9091 me secret || { fail=1; bad="$bad transmission:$1"; docker logs s 2>&1 | tail -20; }; echo "::endgroup::"; }
-          q 4.6.7; q 5.0.5; q latest; t version-3.00-r8; t 4.0.6; t latest
+            echo "::group::Transmission $1"; timeout 300 target/debug/examples/live transmission 127.0.0.1:9091 me secret || { fail=1; bad="$bad transmission:$1"; docker logs srv 2>&1 | tail -20; }; echo "::endgroup::"; }
+          q 4.6.7; q 5.0.4; q 5.1.4; q latest; t 3.00-r8-ls150; t 4.0.6; t latest
           echo "Failed:$bad"; exit $fail
