@@ -179,7 +179,7 @@ export component Main inherits Window {
         Rectangle { height: root.typing ? root.bottom : 0px; }
     }
     if wide: VerticalLayout { padding-top: root.top; padding-bottom: root.bottom;
-        HorizontalLayout { vertical-stretch: 1; Sidebar { } Middle { wide: true; table: !App.page || root.width >= 1360px; background: T.ground; horizontal-stretch: 1; min-width: 0px; }
+        HorizontalLayout { vertical-stretch: 1; if !App.page || root.width >= 1080px: Sidebar { } Middle { wide: true; table: !App.page || root.width >= 1360px; background: T.ground; horizontal-stretch: 1; min-width: 0px; }
             if App.page: Rectangle { width: clamp(root.width * 0.36, 360px, 560px); Rectangle { x: 0px; width: 1px; background: T.line; } PageView { x: 1px; width: parent.width - 1px; edge: true; } } }
         Status { } }
     if !wide && App.page: Rectangle { background: T.panel; PageView { y: root.top; height: parent.height - root.top; foot: root.bottom; } }

@@ -143,6 +143,10 @@ class SlintInputView extends View {
     private boolean mPending = false;
     private boolean mHasPreedit = false;
     private SlintEditable mEditable;
+    // Changed for Rusty Remote: what was typed and sent on lately. Slint answers with the same text a moment later, and by
+    // then more may have been typed, so an answer that's older than the newest typing is left alone.
+    private final java.util.ArrayList<String> mSent = new java.util.ArrayList<>();
+    private long mSentAt = 0;
 
     private InputHandle mCursorHandle;
     private InputHandle mLeftHandle;
@@ -183,6 +187,8 @@ class SlintInputView extends View {
             int composingStart = BaseInputConnection.getComposingSpanStart(this);
             int composingEnd = BaseInputConnection.getComposingSpanEnd(this);
             mHasPreedit = composingStart != composingEnd;
+            mSent.add(mText);
+            mSentAt = android.os.SystemClock.uptimeMillis();
             SlintAndroidJavaHelper.updateText(mText, mCursorPosition, mAnchorPosition, composingStart, composingEnd);
         }
 
@@ -266,6 +272,14 @@ class SlintInputView extends View {
 
     public void setText(String text, int cursorPosition, int anchorPosition, int preeditStart, int preeditEnd,
             int inputType) {
+        if (mInputType == inputType && android.os.SystemClock.uptimeMillis() - mSentAt < 400) {
+            int at = mSent.lastIndexOf(text);
+            if (at >= 0 && at < mSent.size() - 1) {
+                mSent.subList(0, at + 1).clear();
+                return;
+            }
+        }
+        mSent.clear();
         boolean typeChanged = mInputType != inputType;
         boolean textChanged = !mText.equals(text);
         boolean selectionChanged = mCursorPosition != cursorPosition || mAnchorPosition != anchorPosition;

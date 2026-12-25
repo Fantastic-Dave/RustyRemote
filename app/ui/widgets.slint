@@ -28,11 +28,11 @@ export component Switch inherits Rectangle {
 export component Field inherits Rectangle {
     in-out property <string> text; in property <string> hint; in property <string> says: hint; in property <bool> multi; in property <InputType> kind: InputType.text; callback edited(string); callback accepted(); out property <bool> busy: ti.has-focus;
     height: multi ? 120px : 44px; background: T.field; border-radius: 6px; border-width: ti.has-focus ? 2px : 1px; border-color: ti.has-focus ? T.accent : T.line; forward-focus: ti;
-    if root.text == "" && root.hint != "": Txt { text: root.hint; color: T.sub; x: 12px; y: 12px; width: parent.width - 24px; overflow: elide; }
+    if root.text == "" && ti.preedit-text == "" && root.hint != "": Txt { text: root.hint; color: T.sub; x: 12px; y: 12px; width: parent.width - 24px; overflow: elide; }
     if !root.multi: TouchArea { mouse-cursor: MouseCursor.text; clicked => { ti.focus(); } }
     fl := Flickable { x: 12px; y: 2px; width: parent.width - 24px; height: parent.height - 4px; interactive: root.multi; content-height: root.multi ? max(self.height, ti.preferred-height + 20px) : self.height; content-width: self.width;
         ti := TextInput { text <=> root.text; y: root.multi ? 9px : 0px; width: fl.width; height: root.multi ? max(fl.height - 18px, self.preferred-height) : fl.height; vertical-alignment: root.multi ? top : center; font-family: T.font; font-size: 15px; color: T.ink; selection-background-color: T.accent; selection-foreground-color: T.on-accent; single-line: !root.multi; wrap: root.multi ? char-wrap : no-wrap; input-type: root.kind; accessible-role: text-input; accessible-label: root.says; accessible-value: self.text;
-            edited => { root.edited(self.text); } accepted => { root.accepted(); }
+            edited => { root.edited(self.text + self.preedit-text); } changed preedit-text => { if (self.has-focus) { root.edited(self.text + self.preedit-text); } } accepted => { root.accepted(); }
             cursor-position-changed(p) => { if (root.multi) { if (p.y + fl.content-y < 0px) { fl.content-y = -p.y; } else if (p.y + 24px + fl.content-y > fl.height - 18px) { fl.content-y = fl.height - 42px - p.y; } } } } }
     public function take() { ti.focus(); ti.select-all(); }
 }

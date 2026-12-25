@@ -20,3 +20,7 @@ The helper provides:
 
 **WARNING**: This crate does not follow the semver convention for versioning and can
 only be used with `version = "=x.y.z"` in Cargo.toml.
+
+## Changes for Rusty Remote
+
+Taken from RustyAudiobooks, where it was changed to draw with FemtoVG instead of Skia, so there is no C++ in the app. Here, text fields also ask the keyboard for exactly what is typed, and late echoes of typing are ignored.

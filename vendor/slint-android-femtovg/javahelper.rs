@@ -483,41 +483,17 @@ impl JavaHelper {
 
             let input_type = match data.input_type {
                 InputType::Text | InputType::Search => {
-                    let hints = &data.input_method_hints;
-                    let capitalization_flag = match hints.capitalization {
-                        CapitalizationMode::None => 0 as jint,
-                        CapitalizationMode::Sentences => {
-                            AndroidInputType::TYPE_TEXT_FLAG_CAP_SENTENCES(env)?
-                        }
-                        CapitalizationMode::Words => {
-                            AndroidInputType::TYPE_TEXT_FLAG_CAP_WORDS(env)?
-                        }
-                        CapitalizationMode::Characters => {
-                            AndroidInputType::TYPE_TEXT_FLAG_CAP_CHARACTERS(env)?
-                        }
-                        _ => 0 as jint,
-                    };
-                    let auto_correct_flag = if hints.auto_correct {
-                        AndroidInputType::TYPE_TEXT_FLAG_AUTO_CORRECT(env)?
-                    } else {
-                        0 as jint
-                    };
-                    // Not TYPE_TEXT_FLAG_AUTO_COMPLETE: it asks the input method not to show its own
-                    // candidates and to expect completions from the app, which Slint doesn't provide.
-                    let no_suggestions_flag = if hints.auto_complete {
-                        0 as jint
-                    } else {
-                        AndroidInputType::TYPE_TEXT_FLAG_NO_SUGGESTIONS(env)?
-                    };
+                    // Changed for Rusty Remote: its fields hold addresses, paths and names, where corrections and
+                    // capitals only get in the way. A visible password is what keyboards take as "exactly what's
+                    // typed", and they then hand over each letter at once instead of holding back a word.
+                    let as_typed = 0x90 | AndroidInputType::TYPE_TEXT_FLAG_NO_SUGGESTIONS(env)?;
                     let multi_line_flag = if data.single_line {
                         0 as jint
                     } else {
                         AndroidInputType::TYPE_TEXT_FLAG_MULTI_LINE(env)?
                     };
                     AndroidInputType::TYPE_CLASS_TEXT(env)?
-                        | capitalization_flag
-                        | auto_correct_flag
-                        | no_suggestions_flag
+                        | as_typed
                         | multi_line_flag
                 }
                 InputType::Password => {
