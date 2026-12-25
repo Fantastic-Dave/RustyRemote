@@ -16,6 +16,8 @@ pub fn keep(name: &str, data: &[u8]) -> Result<String, String> {
     let t = scratch().join("keep"); let _ = std::fs::create_dir_all(scratch()); std::fs::write(&t, data).map_err(|e| e.to_string())?;
     let ok = on(|e, c| { let (p, n) = (e.new_string(t.to_string_lossy())?, e.new_string(name)?); e.call_static_method(c, "keep", "(Ljava/lang/String;Ljava/lang/String;)Z", &[(&p).into(), (&n).into()])?.z() }).unwrap_or(false); let _ = std::fs::remove_file(&t); if ok { Ok("Downloads".into()) } else { Err("Android didn't allow it".into()) }
 }
+/// Android's own allocator returns memory by itself.
+pub fn give_back() {}
 pub fn scratch() -> PathBuf { DIRS.get().map(|d| d.1.join("work")).unwrap_or_default() }
 pub fn package() -> String { format!("-android-{}.apk", match std::env::consts::ARCH { "aarch64" => "arm64-v8a", "arm" => "armeabi-v7a", "x86" => "x86", _ => "x86_64" }) }
 fn text(e: &mut JNIEnv, s: &JString) -> String { e.get_string(s).map(|x| x.into()).unwrap_or_default() }

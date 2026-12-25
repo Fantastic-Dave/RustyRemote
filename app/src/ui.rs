@@ -60,25 +60,26 @@ pub fn open(dir: PathBuf) -> Main {
 pub fn close() { UI.with(|u| if let Some(u) = u.borrow_mut().take() { u.watch.0.lock().unwrap().stop = true; u.watch.1.notify_all(); u.save(); }); LATER.with(|l| l.borrow_mut().clear()) }
 /// Asks the server for news, at the chosen pace, only while someone can see the answer.
 fn look_out(w: Arc<(Mutex<Watch>, Condvar)>) {
-    let mut fails = 0u32; let mut last = 0u64; let mut done: Option<Instant> = None;
+    let mut fails = 0u32; let mut last = 0u64; let mut done: Option<Instant> = None; let mut denied = false;
     loop {
         let c = {
             let mut g = w.0.lock().unwrap();
             loop {
                 if g.stop { return }
-                let id = g.client.as_ref().map(|c| c.profile.id).unwrap_or(0); if id != last { last = id; fails = 0; done = None }
+                let id = g.client.as_ref().map(|c| c.profile.id).unwrap_or(0); if id != last { last = id; fails = 0; done = None; denied = false }
                 if g.now { g.now = false; if g.awake && g.client.is_some() { break } continue }
-                if !g.awake || g.client.is_none() { g = w.1.wait(g).unwrap(); continue }
+                // A wrong password is never tried again by itself: qBittorrent bans whoever keeps trying.
+                if !g.awake || g.client.is_none() || denied { g = w.1.wait(g).unwrap(); continue }
                 let pause = Duration::from_secs(if fails > 0 { (g.every << fails.min(4)).clamp(g.every, 30.max(g.every)) } else { g.every }); let left = done.map_or(Duration::ZERO, |d| pause.saturating_sub(d.elapsed()));
                 if left.is_zero() { break } g = w.1.wait_timeout(g, left).unwrap().0;
             }
             g.client.clone().unwrap()
         };
-        let r = c.poll(); fails = if r.is_ok() { 0 } else { fails + 1 }; done = Some(Instant::now()); let id = c.profile.id;
+        let first = c.store.lock().unwrap().rev == 0; let r = c.poll(); if first { platform::give_back() } fails = if r.is_ok() { 0 } else { fails + 1 }; denied = matches!(r, Err(Error::Denied(_))); done = Some(Instant::now()); let id = c.profile.id;
         let _ = slint::invoke_from_event_loop(move || if let Some(u) = ui() { u.polled(id, r) });
     }
 }
-pub fn set_visible(on: bool) { if let Some(u) = ui() { { let mut g = u.watch.0.lock().unwrap(); g.awake = on; g.now = on; } u.watch.1.notify_all(); if on { u.maybe_update() } else { u.save(); if let Some(c) = u.client() { c.store.lock().unwrap().tidy() } } } }
+pub fn set_visible(on: bool) { if let Some(u) = ui() { { let mut g = u.watch.0.lock().unwrap(); g.awake = on; g.now = on; } u.watch.1.notify_all(); if on { u.maybe_update() } else { platform::give_back(); u.save(); if let Some(c) = u.client() { c.store.lock().unwrap().tidy() } } } }
 /// One step back. False when there's nowhere left to go.
 pub fn back() -> bool {
     let Some(u) = ui() else { return false }; let a = |f: &dyn Fn(&App) -> bool| u.app(|a| f(&a));

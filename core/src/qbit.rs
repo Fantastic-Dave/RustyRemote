@@ -1,7 +1,7 @@
 //! qBittorrent's WebUI API, versions 4.1 to 5.3.
 use crate::{config::Profile, fmt, http::{Answer, Error, Http, Res, encode, refused}, model::*};
-use serde_json::Value;
-use std::{collections::HashSet, sync::{Mutex, atomic::{AtomicI64, AtomicU32, Ordering::Relaxed}}};
+use serde_json::{Value, value::RawValue};
+use std::{collections::{BTreeMap, HashSet}, sync::{Mutex, atomic::{AtomicI64, AtomicU32, Ordering::Relaxed}}};
 
 pub struct Qbit { http: Http, user: String, pass: String, key: String, cookie: Mutex<String>, api: AtomicU32, version: Mutex<String>, rid: AtomicI64 }
 type P<'a> = &'a [(&'a str, &'a str)];
@@ -68,11 +68,14 @@ impl Qbit {
     pub fn post(&self, path: &str, p: P) -> Res<()> { self.ask("POST", path, p, &[]).map(|_| ()) }
 
     pub fn poll(&self, st: &Mutex<Store>) -> Res<()> {
-        let rid = self.rid.load(Relaxed).to_string(); let v = self.get("sync/maindata", &[("rid", &rid)])?;
+        let rid = self.rid.load(Relaxed).to_string(); let body = self.ask("GET", "sync/maindata", &[("rid", &rid)], &[])?.body; let bad = |_| Error::Refused("qBittorrent's answer couldn't be read.".into());
+        // Torrents are read one at a time from the answer as it came. Thousands of them at once would take many times the memory.
+        let mut parts: BTreeMap<&str, &RawValue> = serde_json::from_slice(&body).map_err(bad)?; let torrents: Option<BTreeMap<std::borrow::Cow<str>, &RawValue>> = parts.remove("torrents").and_then(|t| serde_json::from_str(t.get()).ok()); parts.remove("trackers");
+        let v = Value::Object(parts.into_iter().filter_map(|(k, x)| Some((k.to_string(), serde_json::from_str(x.get()).ok()?))).collect());
         let mut st = st.lock().unwrap(); let full = b(&v, "full_update"); self.rid.store(i(&v, "rid"), Relaxed);
-        if let Some(t) = v["torrents"].as_object() {
-            for (id, x) in t { st.put(id, |t, k| fill(t, x, k)) }
-            if full { let ids: HashSet<Text> = t.keys().map(|k| k.as_str().into()).collect(); st.keep_only(&ids) }
+        if let Some(t) = torrents {
+            for (id, x) in &t { if let Ok(x) = serde_json::from_str::<Value>(x.get()) { st.put(id, |t, k| fill(t, &x, k)) } }
+            if full { let ids: HashSet<Text> = t.keys().map(|k| (&**k).into()).collect(); st.keep_only(&ids) }
         } else if full { st.keep_only(&HashSet::new()) }
         for g in v["torrents_removed"].as_array().into_iter().flatten().filter_map(|x| x.as_str()) { st.remove(g) }
         let mut more = false;

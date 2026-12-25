@@ -3,8 +3,6 @@ on:
   workflow_dispatch:
   push: { tags: ["v*"], branches: [main] }
 concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: true }
-# Found when the program starts, rather than needed to build it.
-env: { RUST_FONTCONFIG_DLOPEN: 1 }
 jobs:
   linux:
     strategy: { fail-fast: false, matrix: { include: [ { t: x86_64-unknown-linux-gnu, n: x86_64, d: amd64, on: ubuntu-24.04 }, { t: aarch64-unknown-linux-gnu, n: aarch64, d: arm64, on: ubuntu-24.04-arm }, { t: armv7-unknown-linux-gnueabihf, n: armv7, d: armhf, on: ubuntu-24.04 } ] } }
@@ -64,6 +62,8 @@ jobs:
           if ($p.HasExited) { throw "it stopped: $($p.ExitCode)" } $p.Refresh(); "Memory: {0:n1} MiB private, {1:n1} MiB working set, CPU {2:n2} s" -f ($p.PrivateMemorySize64/1MB), ($p.WorkingSet64/1MB), $p.CPU
           Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\windows.png")
           $c = $p.CPU; Start-Sleep 20; $p.Refresh(); "CPU over the next 20 s: {0:n2} s" -f ($p.CPU - $c); Stop-Process $p; $j = Get-Content "$env:LOCALAPPDATA\RustyRemote\settings.json" -Raw; "settings kept: $($j.Length)"
+          # The way the updater does it: start the installer, close, and come back by itself.
+          $q = Start-Process $e -PassThru; Start-Sleep 5; Start-Process $s "/S /RELAUNCH"; Start-Sleep 2; Stop-Process $q; Start-Sleep 12; if (!(Get-Process RustyRemote -ErrorAction SilentlyContinue)) { throw "didn't come back after updating" } "It came back after updating"; Get-Process RustyRemote | Stop-Process; Start-Sleep 1
           Start-Process "$env:LOCALAPPDATA\Programs\RustyRemote\Uninstall.exe" "/S" -Wait; Start-Sleep 3; if (Test-Path $e) { throw "not removed" }
       - uses: actions/upload-artifact@v4
         if: always()

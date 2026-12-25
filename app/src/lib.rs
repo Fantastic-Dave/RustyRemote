@@ -5,7 +5,7 @@ pub mod server;
 pub mod torrent;
 pub mod ui;
 #[cfg(target_os = "android")]
-mod android;
+pub mod android;
 #[cfg(target_os = "android")]
 pub use android as platform;
 #[cfg(not(target_os = "android"))]

@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test -p rustyremote-core
+      - run: cargo test -p rustyremote-core -p rustyremote-app
       - run: cargo build -p rustyremote-core --example live
       - name: Against old and new versions of both
         run: |

@@ -1,0 +1,9 @@
+name: Check the published files
+on: workflow_dispatch
+jobs:
+  updates:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo run -q -p rustyremote-core --example update

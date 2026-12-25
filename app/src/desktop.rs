@@ -24,6 +24,8 @@ fn free_name(dir: &Path, name: &str) -> PathBuf {
     let name: String = name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '-' } else { c }).collect(); let name = name.trim_end_matches(['.', ' ']); let (a, b) = name.rsplit_once('.').map_or((name, String::new()), |(a, b)| (a, format!(".{b}")));
     std::iter::once(name.to_string()).chain((2..).map(|n| format!("{a} ({n}){b}"))).map(|n| dir.join(n)).find(|p| !p.exists()).unwrap()
 }
+/// Returns memory that isn't needed any more to the system.
+pub fn give_back() { #[cfg(all(target_os = "linux", target_env = "gnu"))] unsafe { libc::malloc_trim(0); } #[cfg(windows)] unsafe { use windows_sys::Win32::System::Memory::*; HeapCompact(GetProcessHeap(), 0); } }
 pub fn scratch() -> PathBuf { std::env::temp_dir().join("RustyRemote-update") }
 
 // ---- Updates ----
@@ -120,4 +122,9 @@ pub fn main() {
 mod tests {
     use super::*;
     #[test] fn never_over_another_file() { let d = std::env::temp_dir().join(format!("rr-{}", std::process::id())); std::fs::create_dir_all(&d).unwrap(); let put = |n: &str| std::fs::write(d.join(n), b"x").unwrap(); assert_eq!(free_name(&d, "a.zip"), d.join("a.zip")); put("a.zip"); put("a (2).zip"); assert_eq!(free_name(&d, "a.zip"), d.join("a (3).zip")); assert_eq!(free_name(&d, "../x:y "), d.join("..-x-y")); let _ = std::fs::remove_dir_all(d); }
+    #[test] fn takes_only_the_program() {
+        let d = std::env::temp_dir().join(format!("rr-tar-{}", std::process::id())); std::fs::create_dir_all(&d).unwrap(); let at = d.join("a.tar.gz");
+        let mut t = tar::Builder::new(flate2::write::GzEncoder::new(std::fs::File::create(&at).unwrap(), flate2::Compression::fast())); for (n, b) in [("RustyRemote-1/install.sh", "no"), ("RustyRemote-1/rustyremote", "yes")] { let mut h = tar::Header::new_gnu(); h.set_size(b.len() as u64); h.set_mode(0o644); t.append_data(&mut h, n, b.as_bytes()).unwrap(); } t.into_inner().unwrap().finish().unwrap();
+        unpack(&at, &d.join("out")).unwrap(); assert_eq!(std::fs::read(d.join("out")).unwrap(), b"yes"); std::fs::write(&at, b"junk").unwrap(); assert!(unpack(&at, &d.join("out2")).is_err()); let _ = std::fs::remove_dir_all(d);
+    }
 }

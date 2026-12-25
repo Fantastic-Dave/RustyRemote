@@ -3860,6 +3860,7 @@ dependencies = [
  "arboard",
  "dirs",
  "flate2",
+ "fontique",
  "i-slint-backend-android-activity",
  "i-slint-core",
  "jni 0.21.1",

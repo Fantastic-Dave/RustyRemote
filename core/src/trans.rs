@@ -1,7 +1,7 @@
 //! Transmission's RPC. Everything here uses the names of version 4.1; older servers (2.80 on) get their own spelling.
 use crate::{config::Profile, fmt, http::{Error, Http, Res, base64, refused}, model::*, qbit::host};
-use serde_json::{Map, Value, json};
-use std::{collections::HashSet, sync::{Mutex, atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}}};
+use serde_json::{Map, Value, json, value::RawValue};
+use std::{cell::Cell, collections::{BTreeMap, HashSet}, sync::{Mutex, atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}}};
 
 pub struct Trans { http: Http, at: String, auth: String, session: Mutex<String>, modern: AtomicBool, rpc: AtomicU32, version: Mutex<String>, turn: AtomicU32, fields: Mutex<(String, i64)> }
 
@@ -51,8 +51,18 @@ impl Trans {
     }
     /// One call, in and out with modern names.
     pub fn ask(&self, method: &str, p: Value) -> Res<Value> {
+        let (body, modern) = self.send(method, &p)?; let v: Value = serde_json::from_slice(&body).map_err(|_| Error::Offline("Whatever answers at that address isn't Transmission.".into()))?; drop(body);
+        if modern {
+            let e = &v["error"]; if e.is_object() { let more = s(&e["data"], "error_string"); return refused(if more.is_empty() { s(e, "message").to_string() } else { more.to_string() }) }
+            let Value::Object(mut m) = v else { return refused("Transmission's answer couldn't be read.") }; return Ok(m.remove("result").unwrap_or(Value::Null))
+        }
+        let r = s(&v, "result"); if r != "success" { return refused(if r.is_empty() { "Whatever answers at that address isn't Transmission." } else { r }) }
+        let Value::Object(mut m) = v else { return Ok(Value::Null) }; Ok(modernise(m.remove("arguments").unwrap_or(Value::Null)))
+    }
+    /// The answer as it came, and whether it's in the modern shape.
+    fn send(&self, method: &str, p: &Value) -> Res<(Vec<u8>, bool)> {
         for _ in 0..3 {
-            let modern = self.modern.load(Relaxed); let body = self.shape(method, &p, modern); let ses = self.session.lock().unwrap().clone();
+            let modern = self.modern.load(Relaxed); let body = self.shape(method, p, modern); let ses = self.session.lock().unwrap().clone();
             let mut h: Vec<(&str, &str)> = vec![]; if !ses.is_empty() { h.push(("X-Transmission-Session-Id", &ses)) } if !self.auth.is_empty() { h.push(("Authorization", &self.auth)) }
             let a = self.http.send("POST", &self.at, &h, "application/json", Some(&body))?;
             match a.status {
@@ -62,13 +72,7 @@ impl Trans {
                 421 => return Err(Error::Denied("Transmission doesn't accept that host name. Use its IP address, or add the name to rpc-host-whitelist.".into())),
                 404 => return Err(Error::Offline("There's no Transmission at that address.".into())), c => return Err(Error::Offline(format!("Transmission answered with error {c}."))),
             }
-            let v: Value = serde_json::from_slice(&a.body).map_err(|_| Error::Offline("Whatever answers at that address isn't Transmission.".into()))?;
-            if modern {
-                let e = &v["error"]; if e.is_object() { let more = s(&e["data"], "error_string"); return refused(if more.is_empty() { s(e, "message").to_string() } else { more.to_string() }) }
-                let Value::Object(mut m) = v else { return refused("Transmission's answer couldn't be read.") }; return Ok(m.remove("result").unwrap_or(Value::Null))
-            }
-            let r = s(&v, "result"); if r != "success" { return refused(if r.is_empty() { "Whatever answers at that address isn't Transmission." } else { r }) }
-            let Value::Object(mut m) = v else { return Ok(Value::Null) }; return Ok(modernise(m.remove("arguments").unwrap_or(Value::Null)))
+            return Ok((a.body, modern))
         }
         Err(Error::Offline("Transmission keeps asking for a new session.".into()))
     }
@@ -89,19 +93,26 @@ impl Trans {
         self.ready()?; let turn = self.turn.fetch_add(1, Relaxed); let full = turn % 150 == 0; let table = self.rpc() >= 16;
         let names = if full { format!("{LIVE}{REST}") } else { LIVE.into() }; let names: Vec<&str> = names.split(' ').collect();
         let mut q = json!({"fields": names}); if !full { q["ids"] = "recently_active".into() } if table { q["format"] = "table".into() }
-        let v = match self.ask("torrent_get", q) { Ok(v) => v, Err(e) => { self.afresh(); return Err(e) } };
+        let (body, modern) = self.send("torrent_get", &q).inspect_err(|_| self.afresh())?;
+        // Torrents are read one at a time from the answer as it came. Thousands of them at once would take many times the memory.
+        let bad = |_| Error::Refused("Transmission's answer couldn't be read.".into()); let mut top: BTreeMap<&str, &RawValue> = serde_json::from_slice(&body).map_err(bad)?; let inner = top.remove(if modern { "result" } else { "arguments" });
+        let Some(inner) = inner else { self.afresh(); let e: Value = top.get("error").or(top.get("result")).and_then(|x| serde_json::from_str(x.get()).ok()).unwrap_or_default(); return refused(e.as_str().or(e["message"].as_str()).unwrap_or("Transmission's answer couldn't be read.")) };
+        let mut inner: BTreeMap<&str, &RawValue> = serde_json::from_str(inner.get()).map_err(bad)?; let rows: Vec<&RawValue> = inner.remove("torrents").and_then(|t| serde_json::from_str(t.get()).ok()).unwrap_or_default(); let removed: Vec<Value> = inner.remove("removed").and_then(|t| serde_json::from_str(t.get()).ok()).unwrap_or_default();
         let stats = self.ask("session_stats", json!({}))?; let slow = turn % 5 == 0; let ses = if slow { Some(self.ask("session_get", if table { json!({"fields": ["alt_speed_enabled", "speed_limit_down", "speed_limit_down_enabled", "speed_limit_up", "speed_limit_up_enabled", "alt_speed_down", "alt_speed_up", "download_dir", "download_queue_enabled"]}) } else { json!({}) })?) } else { None };
         let free = if slow { self.ask("free_space", json!({"path": s(ses.as_ref().unwrap(), "download_dir")})).ok().map(|x| i(&x, "size_bytes")) } else { None };
-        let mut g = st.lock().unwrap(); let mut seen = HashSet::new(); let mut strange = false; let rows = v["torrents"].as_array().map(|x| x.as_slice()).unwrap_or(&[]);
-        let keys: Vec<String> = if table { rows.first().and_then(|r| r.as_array()).into_iter().flatten().filter_map(|x| x.as_str()).map(modern_name).collect() } else { vec![] };
+        let mut g = st.lock().unwrap(); let mut seen = HashSet::new(); let mut strange = false;
+        let keys: Vec<String> = if table { rows.first().and_then(|r| serde_json::from_str::<Vec<&str>>(r.get()).ok()).into_iter().flatten().map(modern_name).collect() } else { vec![] };
+        // Fields are asked for in the same order each time, so remember where each question found its answer.
+        let found: Vec<Cell<usize>> = vec![Cell::new(usize::MAX); 64]; let turn = Cell::new(0);
         for r in rows.iter().skip(table as usize) {
-            let at = |k: &str| -> &Value { if table { keys.iter().position(|x| x == k).and_then(|n| r.get(n)).unwrap_or(&Value::Null) } else { &r[k] } };
+            let Ok(r) = serde_json::from_str::<Value>(r.get()) else { continue }; let r = if table || modern { r } else { modernise(r) }; turn.set(0);
+            let at = |k: &str| -> &Value { if !table { return &r[k] } let n = turn.replace(turn.get() + 1); let c = found.get(n); let i = c.map(|c| c.get()).filter(|i| keys.get(*i).is_some_and(|x| x == k)).or_else(|| { let i = keys.iter().position(|x| x == k)?; if let Some(c) = c { c.set(i) } Some(i) }); i.and_then(|i| r.get(i)).unwrap_or(&Value::Null) };
             let Some(id) = at("hash_string").as_str() else { continue };
             if full { seen.insert(Text::from(id)); } else if g.get(id).is_none() { strange = true }
             g.put(id, |t, k| fill(t, &at, k, full));
         }
         if full { g.keep_only(&seen); let mut l: Vec<String> = g.torrents.iter().flat_map(|t| t.tags.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect::<Vec<_>>()).collect(); l.sort(); l.dedup(); if l != g.tags { g.tags = l; g.rev = g.rev.wrapping_add(1) } }
-        for n in v["removed"].as_array().into_iter().flatten().map(num) { if let Some(id) = g.torrents.iter().find(|t| t.number == n).map(|t| t.id.clone()) { g.remove(&id) } }
+        for n in removed.iter().map(num) { if let Some(id) = g.torrents.iter().find(|t| t.number == n).map(|t| t.id.clone()) { g.remove(&id) } }
         let mut t = g.totals.clone(); let (now, ever) = (&stats["current_stats"], &stats["cumulative_stats"]);
         t.dl = u(&stats, "download_speed"); t.ul = u(&stats, "upload_speed"); t.session_dl = u(now, "downloaded_bytes"); t.session_ul = u(now, "uploaded_bytes"); t.ever_dl = u(ever, "downloaded_bytes"); t.ever_ul = u(ever, "uploaded_bytes"); t.version = self.version(); t.connection = "connected".into();
         if let Some(x) = &ses { t.slow = yes(&x["alt_speed_enabled"]); t.queueing = true; let l = |on: &str, v: &str| if yes(&x[on]) { i(x, v) * 1000 } else { 0 }; (t.dl_limit, t.ul_limit) = if t.slow { (i(x, "alt_speed_down") * 1000, i(x, "alt_speed_up") * 1000) } else { (l("speed_limit_down_enabled", "speed_limit_down"), l("speed_limit_up_enabled", "speed_limit_up")) } }

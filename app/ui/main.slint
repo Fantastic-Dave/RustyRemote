@@ -52,7 +52,7 @@ component TorrentRow inherits Rectangle {
         Txt { text: root.it.name; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: 0px; font-size: 14px; }
         Txt { text: root.it.status; width: 104px; color: T.tone(root.it.tone); font-size: 13px; vertical-alignment: center; overflow: elide; }
         Count { width: 48px; text: root.it.done; tint: T.ink; } Count { width: 68px; text: root.it.size; } Count { width: 76px; text: root.it.down; tint: T.tone(1); } Count { width: 76px; text: root.it.up; tint: T.tone(2); } Count { width: 62px; text: root.it.eta; }
-        if root.width > 820px: Count { width: 46px; text: root.it.ratio; } if root.width > 900px: Count { width: 70px; text: root.it.peers; } }
+        if root.width > 820px: Count { width: 46px; text: root.it.ratio; } if root.width > 900px: Count { width: 104px; text: root.it.peers; } }
     // The torrent's own progress is the line that parts it from the next.
     Rectangle { y: parent.height - self.height; height: 2px; background: T.line; Rectangle { x: 0px; width: root.it.progress >= 1 ? 0px : parent.width * max(root.it.progress, 0); background: T.tone(root.it.tone); } }
 }
@@ -62,7 +62,7 @@ component HeadCell inherits Tap { in property <string> text; in property <int> n
 component TableHead inherits Rectangle { height: 30px; background: T.panel;
     HorizontalLayout { x: 0px; width: parent.width; height: 29px; padding-left: 16px; padding-right: 16px; spacing: 14px;
         HeadCell { text: "Name"; n: 1; left: true; horizontal-stretch: 1; min-width: 0px; } HeadCell { text: "Status"; n: 2; left: true; width: 104px; } HeadCell { text: "Done"; n: 3; width: 48px; } HeadCell { text: "Size"; n: 4; width: 68px; } HeadCell { text: "Down"; n: 5; width: 76px; } HeadCell { text: "Up"; n: 6; width: 76px; } HeadCell { text: "Left"; n: 7; width: 62px; }
-        if root.width > 820px: HeadCell { text: "Ratio"; n: 8; width: 46px; } if root.width > 900px: HeadCell { text: "Seeds/peers"; n: 9; width: 70px; } }
+        if root.width > 820px: HeadCell { text: "Ratio"; n: 8; width: 46px; } if root.width > 900px: HeadCell { text: "Seeds/peers"; n: 9; width: 104px; } }
     Rectangle { y: parent.height - 1px; height: 1px; background: T.line; } }
 
 // The servers side by side: one touch changes which one you're controlling.
