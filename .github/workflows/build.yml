@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push: { tags: ["v*"], branches: [main] }
 concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: true }
+# Found when the program starts, rather than needed to build it.
+env: { RUST_FONTCONFIG_DLOPEN: 1 }
 jobs:
   linux:
     strategy: { fail-fast: false, matrix: { include: [ { t: x86_64-unknown-linux-gnu, n: x86_64, d: amd64, on: ubuntu-24.04 }, { t: aarch64-unknown-linux-gnu, n: aarch64, d: arm64, on: ubuntu-24.04-arm }, { t: armv7-unknown-linux-gnueabihf, n: armv7, d: armhf, on: ubuntu-24.04 } ] } }
@@ -76,6 +78,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with: { tool: cargo-ndk }
       - run: |
+          export ANDROID_JAR=$ANDROID_HOME/platforms/android-35/android.jar ANDROID_PLATFORM=android-35 ANDROID_BUILD_TOOLS_VERSION=35.0.0
           export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724
           # Phones with 16 KiB memory pages need libraries laid out for them.
           export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"

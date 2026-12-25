@@ -42,7 +42,7 @@ thread_local! { static UI: RefCell<Option<Rc<Ui>>> = const { RefCell::new(None) 
 pub fn ui() -> Option<Rc<Ui>> { UI.with(|u| u.borrow().clone()) }
 
 pub fn open(dir: PathBuf) -> Main {
-    let set = Settings::load(&dir); let win = Main::new().expect("a window"); let watch = Arc::new((Mutex::new(Watch { client: None, every: set.every, awake: true, now: true, stop: false }), Condvar::new()));
+    let set = Settings::load(&dir); let win = Main::new().unwrap_or_else(|e| { eprintln!("Rusty Remote needs a screen to draw on: {e}"); std::process::exit(1) }); let watch = Arc::new((Mutex::new(Watch { client: None, every: set.every, awake: true, now: true, stop: false }), Condvar::new()));
     let ui = Rc::new(Ui { win: win.as_weak(), dir, set: RefCell::new(set), clients: Default::default(), health: Default::default(), list: Default::default(), rows: Default::default(), sides: Default::default(), pages: Default::default(), filter: RefCell::new("all".into()), find: Default::default(), anchor: Default::default(), choosing: Default::default(), sure: Default::default(), picking: Default::default(), busy: Cell::new(0), seen: Cell::new((0, 0)), watch: watch.clone(), quiet: Default::default(), turn: Cell::new(0), news: Default::default(), fetching: Cell::new(false) });
     UI.with(|u| *u.borrow_mut() = Some(ui.clone()));
     let a = win.global::<App>(); a.set_items(ModelRc::from(ui.list.clone())); a.set_rows(ModelRc::from(ui.rows.clone())); a.set_sides(ModelRc::from(ui.sides.clone()));
