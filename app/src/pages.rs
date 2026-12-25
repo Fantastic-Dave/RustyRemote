@@ -68,21 +68,25 @@ pub fn server_form(ui: &Rc<Ui>, p: Profile) {
 
 // ---- This app ----
 struct Own;
+const PALETTES: [&str; 6] = ["Steel", "Midnight", "Rust", "Forest", "Dusk", "High contrast"];
+const LAYOUTS: [(&str, &str); 5] = [("Standard", "Two lines for each torrent on a phone, a table on a computer."), ("Compact", "One narrow line for each torrent, to see as many as possible."), ("Cards", "A card for each torrent, side by side where there's room."), ("Detailed", "Ratio, peers, tags and a thick progress bar for each torrent."), ("Classic", "Like qBittorrent itself: a table with the details below it. On a phone it looks like Detailed.")];
 const PACE: [u64; 7] = [1, 2, 3, 5, 10, 30, 60];
 impl Screen for Own {
     fn title(&self) -> String { "Settings".into() }
     fn rows(&self, ui: &Rc<Ui>, _: usize) -> Vec<Row> {
-        let s = ui.set.borrow(); let mut o = vec![head("Look"), choice("theme", "Theme", ["Like the system", "Day", "Night"][s.theme.clamp(0, 2) as usize])]; if ui.wide() { o.push(flip("compact", "Narrow lines in the list", "", s.compact)) }
+        let s = ui.set.borrow(); let mut o = vec![head("Look"), choice("theme", "Theme", ["Like the system", "Day", "Night"][s.theme.clamp(0, 2) as usize]), choice("palette", "Colours", PALETTES[s.palette.clamp(0, 5) as usize]), flip("by-server", "Colour by kind of server", "Blue for qBittorrent, red for Transmission. Off, the theme's own colour is used everywhere.", s.by_server), choice("layout", "Layout", LAYOUTS[s.layout.clamp(0, 4) as usize].0), note(LAYOUTS[s.layout.clamp(0, 4) as usize].1)];
         o.extend([head("Refresh"), choice("pace", "Ask the server for news", &pace(s.every)), note("Only while the app is on the screen. A longer pause saves battery and data."), head("Updates")]);
         let news = ui.news.borrow(); o.push(fact("This version", VERSION)); match &*news { Some(n) => { o.push(fact("Newest", format!("{}{}", n.version, if n.untested { ", untested" } else { "" }))); o.push(if ui.fetching.get() { Row { progress: ui.app(|a| a.get_page_progress()).max(0.), on: true, ..item("", "Downloading…", "", fmt::bytes(n.size)) } } else { button("get", "Download and install", 1) }); if !n.notes.is_empty() { o.push(note(n.notes.replace("**", "").replace("## ", "").replace("`", ""))) } } None => o.push(button("look", "Look for an update", 0)) }
         o.extend([flip("auto", "Look once a day", "Asks GitHub. Off, the app talks to your servers only.", s.auto_update), flip("untested", "Include untested versions", "", s.untested), head("About"), link("home", "Rusty Remote on GitHub", "Source code, releases and problems"), note("Free software under the GPL, version 3. An independent project, not made by the qBittorrent or Transmission teams.")]);
         if ui.dir.join("crash.txt").exists() { o.push(link("crash", "Copy the last crash report", "To paste into a GitHub issue. It holds no addresses or passwords.")) } o
     }
     fn progress(&self, ui: &Rc<Ui>) -> f32 { if ui.fetching.get() { PERCENT.with(|p| p.load(Relaxed)) as f32 / 100. } else { -1. } }
-    fn flip(self: Rc<Self>, ui: &Rc<Ui>, k: &str, on: bool) { { let mut s = ui.set.borrow_mut(); match k { "compact" => { s.compact = on; ui.app(|a| a.set_compact(on)) } "auto" => s.auto_update = on, _ => { s.untested = on; ui.news.take(); } } } ui.save(); ui.show(); if k == "auto" && on { look_for_update(ui, true) } }
+    fn flip(self: Rc<Self>, ui: &Rc<Ui>, k: &str, on: bool) { { let mut s = ui.set.borrow_mut(); match k { "by-server" => { s.by_server = on; if let Some(w) = ui.win.upgrade() { use slint::ComponentHandle; w.global::<crate::T>().set_by_server(on) } } "auto" => s.auto_update = on, _ => { s.untested = on; ui.news.take(); } } } ui.save(); ui.show(); if k == "auto" && on { look_for_update(ui, true) } }
     fn tap(self: Rc<Self>, ui: &Rc<Ui>, k: &str) {
         match k {
             "theme" => { let on = ui.set.borrow().theme as usize; ui.choose("Theme", ["Like the system", "Day", "Night"].map(String::from).to_vec(), Some(on), |u, n| { u.set.borrow_mut().theme = n as i32; if let Some(w) = u.win.upgrade() { use slint::ComponentHandle; w.global::<crate::T>().set_theme(n as i32) } u.save(); u.show() }) }
+            "palette" => { let on = ui.set.borrow().palette as usize; ui.choose("Colours", PALETTES.iter().map(|p| p.to_string()).collect(), Some(on), |u, n| { u.set.borrow_mut().palette = n as i32; if let Some(w) = u.win.upgrade() { use slint::ComponentHandle; w.global::<crate::T>().set_palette(n as i32) } u.save(); u.show() }) }
+            "layout" => { let on = ui.set.borrow().layout as usize; ui.choose("Layout", LAYOUTS.iter().map(|p| p.0.to_string()).collect(), Some(on), |u, n| { u.set.borrow_mut().layout = n as i32; u.list.rich.set(n >= 2); u.app(|a| a.set_layout(n as i32)); u.list.touch(); u.save(); u.show() }) }
             "pace" => { let on = PACE.iter().position(|p| *p == ui.set.borrow().every); ui.choose("Ask for news", PACE.iter().map(|p| pace(*p)).collect(), on, |u, n| { u.set.borrow_mut().every = PACE[n]; u.save(); u.pace(); u.show() }) }
             "look" => look_for_update(ui, true), "get" => get_update(ui), "home" => platform::open_url(&format!("https://github.com/{}", update::REPO)), "crash" => { let t = std::fs::read_to_string(ui.dir.join("crash.txt")).unwrap_or_default(); ui.copy(&t) } k => { copies(ui, k); }
         }

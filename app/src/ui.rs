@@ -30,44 +30,44 @@ pub trait Screen {
     fn alive(&self, ui: &Rc<Ui>) -> bool { true }
 }
 type Then<T> = Box<dyn FnOnce(&Rc<Ui>, T)>;
-struct Open { page: Rc<dyn Screen>, tab: Cell<usize>, server: u64 }
-struct Watch { client: Option<Arc<Client>>, every: u64, awake: bool, now: bool, stop: bool }
+struct Open { id: u64, page: Rc<dyn Screen>, tab: Cell<usize>, server: u64 }
+struct Watch { client: Option<Arc<Client>>, every: u64, awake: bool, now: bool, stop: bool, /** Rises with every change of server. Whoever watches for an older turn leaves. */ turn: u64 }
 pub struct Ui {
     pub win: slint::Weak<Main>, pub dir: PathBuf, pub set: RefCell<Settings>, clients: RefCell<HashMap<u64, Arc<Client>>>, health: RefCell<HashMap<u64, (i32, String)>>,
     pub list: Rc<List>, rows: Rc<VecModel<Row>>, sides: Rc<VecModel<crate::Side>>, pages: RefCell<Vec<Open>>, filter: RefCell<String>, find: RefCell<String>, anchor: RefCell<Option<Text>>,
-    choosing: RefCell<Option<Then<usize>>>, sure: RefCell<Option<Then<bool>>>, picking: RefCell<Option<Then<Vec<PathBuf>>>>, busy: Cell<usize>, seen: Cell<(u64, u32)>, watch: Arc<(Mutex<Watch>, Condvar)>, quiet: slint::Timer, turn: Cell<i32>,
+    choosing: RefCell<Option<Then<usize>>>, sure: RefCell<Option<Then<bool>>>, picking: RefCell<Option<Then<Vec<PathBuf>>>>, /** The pages that wait for an answer. */ busy: RefCell<Vec<u64>>, /** Set while handling an answer to a page that's no longer in front. */ stale: Cell<bool>, loading: Cell<bool>, failed: RefCell<Option<(u64, String)>>, peeks: RefCell<HashMap<u64, usize>>,
+    /** When each server last answered. */ heard: RefCell<HashMap<u64, Instant>>, /** Fires when an answer is overdue. */ overdue: slint::Timer, waiting: Cell<Option<Instant>>, /** When this server was last turned to. */ turned: Cell<Instant>, seen: Cell<(u64, u32)>, watch: Arc<(Mutex<Watch>, Condvar)>, quiet: slint::Timer, turn: Cell<i32>,
     pub news: RefCell<Option<Update>>, pub fetching: Cell<bool>,
 }
 thread_local! { static UI: RefCell<Option<Rc<Ui>>> = const { RefCell::new(None) }; static LATER: RefCell<HashMap<u64, Then<Box<dyn Any>>>> = RefCell::new(HashMap::new()); }
 pub fn ui() -> Option<Rc<Ui>> { UI.with(|u| u.borrow().clone()) }
 
 pub fn open(dir: PathBuf) -> Main {
-    let set = Settings::load(&dir); let win = Main::new().unwrap_or_else(|e| { eprintln!("Rusty Remote needs a screen to draw on: {e}"); std::process::exit(1) }); let watch = Arc::new((Mutex::new(Watch { client: None, every: set.every, awake: true, now: true, stop: false }), Condvar::new()));
-    let ui = Rc::new(Ui { win: win.as_weak(), dir, set: RefCell::new(set), clients: Default::default(), health: Default::default(), list: Default::default(), rows: Default::default(), sides: Default::default(), pages: Default::default(), filter: RefCell::new("all".into()), find: Default::default(), anchor: Default::default(), choosing: Default::default(), sure: Default::default(), picking: Default::default(), busy: Cell::new(0), seen: Cell::new((0, 0)), watch: watch.clone(), quiet: Default::default(), turn: Cell::new(0), news: Default::default(), fetching: Cell::new(false) });
+    let set = Settings::load(&dir); let win = Main::new().unwrap_or_else(|e| { eprintln!("Rusty Remote needs a screen to draw on: {e}"); std::process::exit(1) }); let watch = Arc::new((Mutex::new(Watch { client: None, every: set.every, awake: true, now: true, stop: false, turn: 0 }), Condvar::new()));
+    let ui = Rc::new(Ui { win: win.as_weak(), dir, set: RefCell::new(set), clients: Default::default(), health: Default::default(), list: Default::default(), rows: Default::default(), sides: Default::default(), pages: Default::default(), filter: RefCell::new("all".into()), find: Default::default(), anchor: Default::default(), choosing: Default::default(), sure: Default::default(), picking: Default::default(), busy: Default::default(), stale: Cell::new(false), loading: Cell::new(false), failed: Default::default(), peeks: Default::default(), heard: Default::default(), overdue: Default::default(), waiting: Cell::new(None), turned: Cell::new(Instant::now()), seen: Cell::new((0, 0)), watch: watch.clone(), quiet: Default::default(), turn: Cell::new(0), news: Default::default(), fetching: Cell::new(false) });
     UI.with(|u| *u.borrow_mut() = Some(ui.clone()));
     let a = win.global::<App>(); a.set_items(ModelRc::from(ui.list.clone())); a.set_rows(ModelRc::from(ui.rows.clone())); a.set_sides(ModelRc::from(ui.sides.clone()));
     macro_rules! on { ($at:ident($($x:ident),*) $u:ident => $e:expr) => { a.$at(move |$($x),*| if let Some($u) = self::ui() { $e; }) } }
     on!(on_do(k) u => u.act(&k)); on!(on_server(id) u => u.switch(id as u64)); on!(on_server_edit(id) u => u.edit_server(id as u64)); on!(on_open(id) u => u.open_torrent(&id)); on!(on_held(id) u => u.choose_one(&id));
     on!(on_chosen(id, ctrl, shift) u => u.choose_with(&id, ctrl, shift)); on!(on_side(k) u => u.set_filter(&k)); on!(on_look(t) u => { *u.find.borrow_mut() = t.to_string(); u.relist(true) }); on!(on_order(n) u => u.order(n));
-    on!(on_tap(k) u => if let Some((p, _)) = u.top() { p.tap(&u, &k) }); on!(on_menu(k) u => if let Some((p, _)) = u.top() { p.menu(&u, &k) }); on!(on_flip(k, v) u => if let Some((p, _)) = u.top() { p.flip(&u, &k, v) });
+    on!(on_tap(k) u => if k == "!again" { u.failed.take(); let t = u.tab(); u.fresh(); u.reload(t) } else if let Some((p, _)) = u.top() { p.tap(&u, &k) }); on!(on_menu(k) u => if let Some((p, _)) = u.top() { p.menu(&u, &k) }); on!(on_flip(k, v) u => if let Some((p, _)) = u.top() { p.flip(&u, &k, v) });
     on!(on_typed(k, t) u => { u.remember(&k, &t); if let Some((p, _)) = u.top() { p.typed(&u, &k, &t) } }); on!(on_tab(n) u => u.to_tab(n as usize));
     on!(on_pick(n) u => { u.app(|a| a.set_sheet("".into())); let f = u.choosing.take(); if let (Some(f), true) = (f, n >= 0) { f(&u, n as usize) } });
     on!(on_answer(y) u => { let t = u.app(|a| { a.set_dialog("".into()); a.get_dialog_ticked() }); let f = u.sure.take(); if let (Some(f), true) = (f, y) { f(&u, t) } });
-    { let s = ui.set.borrow(); a.set_compact(s.compact); a.set_sort(s.sort); a.set_reverse(s.reverse); win.global::<crate::T>().set_theme(s.theme); }
-    std::thread::Builder::new().name("watch".into()).stack_size(512 << 10).spawn(move || look_out(watch)).expect("a thread");
+    { let s = ui.set.borrow(); a.set_layout(s.layout); ui.list.rich.set(s.layout >= 2); a.set_sort(s.sort); a.set_reverse(s.reverse); let t = win.global::<crate::T>(); t.set_theme(s.theme); t.set_palette(s.palette); t.set_by_server(s.by_server); }
     let first = ui.set.borrow().active().map(|p| p.id).unwrap_or(0); ui.switch(first); ui.maybe_update(); win
 }
 pub fn close() { UI.with(|u| if let Some(u) = u.borrow_mut().take() { u.watch.0.lock().unwrap().stop = true; u.watch.1.notify_all(); u.save(); }); LATER.with(|l| l.borrow_mut().clear()) }
 /// Asks the server for news, at the chosen pace, only while someone can see the answer.
-fn look_out(w: Arc<(Mutex<Watch>, Condvar)>) {
-    let mut fails = 0u32; let mut last = 0u64; let mut done: Option<Instant> = None; let mut denied = false;
+/// Each change of server gets a watcher of its own, so a slow one never holds up the next.
+fn look_out(w: Arc<(Mutex<Watch>, Condvar)>, turn: u64) {
+    let mut fails = 0u32; let mut done: Option<Instant> = None; let mut denied = false;
     loop {
         let c = {
             let mut g = w.0.lock().unwrap();
             loop {
-                if g.stop { return }
-                let id = g.client.as_ref().map(|c| c.profile.id).unwrap_or(0); if id != last { last = id; fails = 0; done = None; denied = false }
-                if g.now { g.now = false; if g.awake && g.client.is_some() { break } continue }
+                if g.stop || g.turn != turn { return }
+                if g.now { g.now = false; denied = false; if g.awake && g.client.is_some() { break } continue }
                 // A wrong password is never tried again by itself: qBittorrent bans whoever keeps trying.
                 if !g.awake || g.client.is_none() || denied { g = w.1.wait(g).unwrap(); continue }
                 let pause = Duration::from_secs(if fails > 0 { (g.every << fails.min(4)).clamp(g.every, 30.max(g.every)) } else { g.every }); let left = done.map_or(Duration::ZERO, |d| pause.saturating_sub(d.elapsed()));
@@ -79,7 +79,7 @@ fn look_out(w: Arc<(Mutex<Watch>, Condvar)>) {
         let _ = slint::invoke_from_event_loop(move || if let Some(u) = ui() { u.polled(id, r) });
     }
 }
-pub fn set_visible(on: bool) { if let Some(u) = ui() { { let mut g = u.watch.0.lock().unwrap(); g.awake = on; g.now = on; } u.watch.1.notify_all(); if on { u.maybe_update() } else { platform::give_back(); u.save(); if let Some(c) = u.client() { c.store.lock().unwrap().tidy() } } } }
+pub fn set_visible(on: bool) { if let Some(u) = ui() { { let mut g = u.watch.0.lock().unwrap(); g.awake = on; g.now = on; } if on { u.turned.set(Instant::now()); u.expect_news() } else { u.overdue.stop() } u.watch.1.notify_all(); if on { u.maybe_update() } else { platform::give_back(); u.save(); if let Some(c) = u.client() { c.store.lock().unwrap().tidy() } } } }
 /// One step back. False when there's nowhere left to go.
 pub fn back() -> bool {
     let Some(u) = ui() else { return false }; let a = |f: &dyn Fn(&App) -> bool| u.app(|a| f(&a));
@@ -102,20 +102,28 @@ impl Ui {
     // Work that takes time happens on another thread; what follows it happens back here.
     pub fn job<T: Send + 'static>(self: &Rc<Self>, shown: bool, work: impl FnOnce() -> T + Send + 'static, then: impl FnOnce(&Rc<Ui>, T) + 'static) {
         thread_local!(static N: Cell<u64> = const { Cell::new(0) }); let n = N.with(|n| { n.set(n.get() + 1); n.get() });
-        if shown { self.busy.set(self.busy.get() + 1); self.app(|a| a.set_page_busy(true)) }
-        LATER.with(|l| l.borrow_mut().insert(n, Box::new(move |u: &Rc<Ui>, x: Box<dyn Any>| { if shown { u.busy.set(u.busy.get() - 1); u.app(|a| a.set_page_busy(u.busy.get() > 0)) } if let Ok(x) = x.downcast::<T>() { then(u, *x) } })));
+        let page = self.front(); if shown { self.busy.borrow_mut().push(page); self.app(|a| a.set_page_busy(true)) }
+        LATER.with(|l| l.borrow_mut().insert(n, Box::new(move |u: &Rc<Ui>, x: Box<dyn Any>| { if shown { let mut b = u.busy.borrow_mut(); if let Some(i) = b.iter().position(|x| *x == page) { b.swap_remove(i); } drop(b); u.show_busy() }
+            // An answer that took its time may find another page in front, which it mustn't close or cover.
+            u.stale.set(shown && u.front() != page); if let Ok(x) = x.downcast::<T>() { then(u, *x) } u.stale.set(false) })));
         let ok = std::thread::Builder::new().name("job".into()).stack_size(512 << 10).spawn(move || { let r = work(); let _ = slint::invoke_from_event_loop(move || if let (Some(u), Some(f)) = (ui(), LATER.with(|l| l.borrow_mut().remove(&n))) { f(&u, Box::new(r)) }); });
         if ok.is_err() { self.say("The device is out of memory.") }
     }
     /// Asks the current server something, and says so if that fails.
-    pub fn ask<T: Send + 'static>(self: &Rc<Self>, work: impl FnOnce(&Client) -> Res<T> + Send + 'static, then: impl FnOnce(&Rc<Ui>, T) + 'static) { let Some(c) = self.client() else { return self.say("Add a server first.") }; self.job(true, move || work(&c), move |u, r| match r { Ok(x) => then(u, x), Err(e) => { u.say(e.to_string()); u.show() } }) }
+    pub fn ask<T: Send + 'static>(self: &Rc<Self>, work: impl FnOnce(&Client) -> Res<T> + Send + 'static, then: impl FnOnce(&Rc<Ui>, T) + 'static) { let Some(c) = self.client() else { return self.say("Add a server first.") }; let load = self.loading.get().then(|| self.front());
+        self.job(true, move || work(&c), move |u, r| match r { Ok(x) => { if load.is_some() { u.failed.take(); } then(u, x) } Err(e) => { if let Some(p) = load { *u.failed.borrow_mut() = Some((p, e.to_string())) } else if matches!(e, Error::Late(_)) { u.say("The server took too long to answer. What you asked for may still have happened.") } else { u.say(e.to_string()) } u.show() } }) }
     /// The same without showing that it's busy, for things refreshed all the time.
-    pub fn peek<T: Send + 'static>(self: &Rc<Self>, work: impl FnOnce(&Client) -> Res<T> + Send + 'static, then: impl FnOnce(&Rc<Ui>, T) + 'static) { if let Some(c) = self.client() { let id = c.profile.id; self.job(false, move || work(&c), move |u, r| if let Ok(x) = r && u.client().is_some_and(|c| c.profile.id == id) { then(u, x) }) } }
+    pub fn peek<T: Send + 'static>(self: &Rc<Self>, work: impl FnOnce(&Client) -> Res<T> + Send + 'static, then: impl FnOnce(&Rc<Ui>, T) + 'static) { if let Some(c) = self.client() { let id = c.profile.id; let load = self.loading.get().then(|| self.front()); *self.peeks.borrow_mut().entry(id).or_default() += 1;
+        self.job(false, move || work(&c), move |u, r| { if let Some(n) = u.peeks.borrow_mut().get_mut(&id) { *n -= 1 } match r { Ok(x) if u.client().is_some_and(|c| c.profile.id == id) => { if load.is_some() { u.failed.take(); } then(u, x) } Err(e) if load.is_some() => { *u.failed.borrow_mut() = load.map(|p| (p, e.to_string())); u.show() } _ => () } }) } }
+    /// The number of the page in front, 0 for the list.
+    fn front(&self) -> u64 { self.pages.borrow().last().map_or(0, |p| p.id) }
+    fn show_busy(&self) { let f = self.front(); let b = self.busy.borrow().contains(&f); self.app(|a| a.set_page_busy(b)) }
+    fn load(self: &Rc<Self>, p: Rc<dyn Screen>, tab: usize) { self.loading.set(true); p.load(self, tab); self.loading.set(false) }
     /// Does something to torrents, then looks at the result at once.
     pub fn deed(self: &Rc<Self>, ids: Vec<Text>, a: Act, said: &'static str) { self.ask(move |c| c.act(&ids, &a), move |u, _| { if !said.is_empty() { u.say(said) } u.poke() }) }
     pub fn poke(&self) { self.watch.0.lock().unwrap().now = true; self.watch.1.notify_all() }
 
-    pub fn choose(&self, title: &str, options: Vec<String>, on: Option<usize>, then: impl FnOnce(&Rc<Ui>, usize) + 'static) { *self.choosing.borrow_mut() = Some(Box::new(then)); self.app(|a| { a.set_picks(ModelRc::new(VecModel::from_iter(options.into_iter().map(SharedString::from)))); a.set_sheet_on(on.map_or(-1, |x| x as i32)); a.set_sheet(title.into()) }) }
+    pub fn choose(&self, title: &str, options: Vec<String>, on: Option<usize>, then: impl FnOnce(&Rc<Ui>, usize) + 'static) { if self.stale.get() { return } *self.choosing.borrow_mut() = Some(Box::new(then)); self.app(|a| { a.set_picks(ModelRc::new(VecModel::from_iter(options.into_iter().map(SharedString::from)))); a.set_sheet_on(on.map_or(-1, |x| x as i32)); a.set_sheet(title.into()) }) }
     pub fn confirm(&self, title: &str, text: &str, yes: &str, tick: &str, then: impl FnOnce(&Rc<Ui>, bool) + 'static) { *self.sure.borrow_mut() = Some(Box::new(then)); self.app(|a| { a.set_dialog_text(text.into()); a.set_dialog_yes(yes.into()); a.set_dialog_danger(true); a.set_dialog_tick(tick.into()); a.set_dialog_ticked(false); a.set_dialog(title.into()) }) }
     pub fn files(&self, many: bool, then: impl FnOnce(&Rc<Ui>, Vec<PathBuf>) + 'static) { *self.picking.borrow_mut() = Some(Box::new(then)); platform::pick(many) }
     /// Hands a file over to the person.
@@ -123,14 +131,14 @@ impl Ui {
 
     // Pages.
     fn top(&self) -> Option<(Rc<dyn Screen>, usize)> { self.pages.borrow().last().map(|p| (p.page.clone(), p.tab.get())) }
-    pub fn push(self: &Rc<Self>, page: Rc<dyn Screen>) { self.pages.borrow_mut().push(Open { page: page.clone(), tab: Cell::new(0), server: self.client().map_or(0, |c| c.profile.id) }); self.turn.set(self.turn.get() + 1); self.fresh(); page.load(self, 0) }
+    pub fn push(self: &Rc<Self>, page: Rc<dyn Screen>) { if self.stale.get() { return } thread_local!(static N: Cell<u64> = const { Cell::new(0) }); let id = N.with(|n| { n.set(n.get() + 1); n.get() }); self.pages.borrow_mut().push(Open { id, page: page.clone(), tab: Cell::new(0), server: self.client().map_or(0, |c| c.profile.id) }); self.turn.set(self.turn.get() + 1); self.fresh(); self.load(page, 0) }
     /// Starts over with this page. In a wide window the list stays beside it, so pages would pile up otherwise.
     pub fn start(self: &Rc<Self>, page: Rc<dyn Screen>) { self.pages.borrow_mut().clear(); self.push(page) }
-    pub fn pop(self: &Rc<Self>) { self.pages.borrow_mut().pop(); self.turn.set(self.turn.get() + 1); self.fresh(); if let Some((p, t)) = self.top() { p.load(self, t) } }
-    pub fn to_tab(self: &Rc<Self>, n: usize) { if let Some(o) = self.pages.borrow().last() { o.tab.set(n) } self.turn.set(self.turn.get() + 1); self.fresh(); if let Some((p, _)) = self.top() { p.load(self, n) } }
+    pub fn pop(self: &Rc<Self>) { if self.stale.get() { return } self.failed.take(); self.pages.borrow_mut().pop(); self.turn.set(self.turn.get() + 1); self.fresh(); if let Some((p, t)) = self.top() { self.load(p, t) } }
+    pub fn to_tab(self: &Rc<Self>, n: usize) { self.failed.take(); if let Some(o) = self.pages.borrow().last() { o.tab.set(n) } self.turn.set(self.turn.get() + 1); self.fresh(); if let Some((p, _)) = self.top() { self.load(p, n) } }
     pub fn tab(&self) -> usize { self.top().map_or(0, |t| t.1) }
     pub fn has_page(&self) -> bool { !self.pages.borrow().is_empty() }
-    pub fn reload(self: &Rc<Self>, tab: usize) { if let Some((p, _)) = self.top() { p.load(self, tab) } }
+    pub fn reload(self: &Rc<Self>, tab: usize) { if let Some((p, _)) = self.top() { self.load(p, tab) } }
     pub fn is_top(&self, p: &Rc<impl Screen + ?Sized>) -> bool { self.top().is_some_and(|(t, _)| std::ptr::addr_eq(Rc::as_ptr(&t), Rc::as_ptr(p))) }
     /// Draws the page from nothing.
     pub fn fresh(self: &Rc<Self>) { self.paint(true) }
@@ -138,7 +146,8 @@ impl Ui {
     pub fn show(self: &Rc<Self>) { self.paint(false) }
     fn paint(self: &Rc<Self>, all: bool) {
         let Some((p, tab)) = self.top() else { self.app(|a| a.set_page(false)); self.rows.set_vec(vec![]); return };
-        let rows = p.rows(self, tab); let tabs = p.tabs();
+        let mut rows = p.rows(self, tab); let tabs = p.tabs(); self.show_busy();
+        if let Some(e) = self.failed.borrow().as_ref().filter(|e| e.0 == self.front()) { rows.retain(|r| r.title != "Loading…"); rows.insert(0, Row { tone: 4, ..note(format!("This couldn't be loaded. {}", e.1)) }); rows.insert(1, button("!again", "Try again", 0)) }
         self.app(|a| {
             let set = |now: SharedString, new: String, f: &dyn Fn(SharedString)| if now != new.as_str() { f(new.into()) };
             set(a.get_page_title(), p.title(), &|x| a.set_page_title(x)); set(a.get_page_sub(), p.sub(self), &|x| a.set_page_sub(x)); set(a.get_page_button(), p.button(), &|x| a.set_page_button(x)); set(a.get_page_extra(), p.extra().into(), &|x| a.set_page_extra(x));
@@ -155,38 +164,60 @@ impl Ui {
     // Servers.
     pub fn switch(self: &Rc<Self>, id: u64) {
         let p = self.set.borrow().profiles.iter().find(|p| p.id == id).cloned().or_else(|| self.set.borrow().active().cloned()); let changed = self.client().map(|c| c.profile.id) != p.as_ref().map(|p| p.id);
-        if changed { self.list.picked.borrow_mut().clear(); *self.filter.borrow_mut() = "all".into(); self.pages.borrow_mut().retain(|o| o.server == 0); if self.pages.borrow().is_empty() { self.app(|a| a.set_page(false)) } }
+        if changed { self.waiting.set(None); self.turned.set(Instant::now()); self.list.picked.borrow_mut().clear(); *self.filter.borrow_mut() = "all".into(); self.pages.borrow_mut().retain(|o| o.server == 0); if self.pages.borrow().is_empty() { self.app(|a| a.set_page(false)) } }
         let c = p.map(|p| { self.set.borrow_mut().active = p.id; let mut m = self.clients.borrow_mut(); let old = m.get(&p.id).filter(|c| c.profile == p).cloned(); old.unwrap_or_else(|| { let c = Arc::new(Client::new(&p)); m.insert(p.id, c.clone()); c }) });
-        *self.list.client.borrow_mut() = c.clone(); { let mut g = self.watch.0.lock().unwrap(); g.client = c; g.now = true; g.every = self.set.borrow().every } self.watch.1.notify_all(); self.seen.set((u64::MAX, 0)); self.relist(true); self.chips(); if changed { self.save(); self.show() }
+        *self.list.client.borrow_mut() = c.clone(); { let mut g = self.watch.0.lock().unwrap(); if changed || g.turn == 0 || g.client.as_ref().map(Arc::as_ptr) != c.as_ref().map(Arc::as_ptr) { g.turn += 1; let (w, t) = (self.watch.clone(), g.turn); let _ = std::thread::Builder::new().name("watch".into()).stack_size(512 << 10).spawn(move || look_out(w, t)); } g.client = c; g.now = true; g.every = self.set.borrow().every } self.watch.1.notify_all(); self.app(|a| a.set_page_busy(false)); self.expect_news(); self.seen.set((u64::MAX, 0)); self.relist(true); self.chips(); if changed { self.save(); self.show() }
     }
     pub fn pace(&self) { let mut g = self.watch.0.lock().unwrap(); g.every = self.set.borrow().every; g.now = true; drop(g); self.watch.1.notify_all() }
     fn chips(&self) {
         let s = self.set.borrow(); let now = self.client().map_or(0, |c| c.profile.id); let h = self.health.borrow();
-        let v: Vec<crate::Server> = s.profiles.iter().map(|p| crate::Server { id: p.id as i32, name: p.title().into(), kind: if p.kind == Kind::Qbittorrent { 1 } else { 2 }, state: h.get(&p.id).map_or(0, |x| x.0), active: p.id == now }).collect();
+        let v: Vec<crate::Server> = s.profiles.iter().map(|p| crate::Server { id: p.id as i32, name: p.title().into(), kind: if p.kind == Kind::Qbittorrent { 1 } else { 2 }, state: h.get(&p.id).map_or(0, |x| x.0.min(2)), active: p.id == now }).collect();
         self.app(|a| if a.get_servers().iter().ne(v.iter().cloned()) { a.set_servers(ModelRc::new(VecModel::from(v))) });
         if let Some(w) = self.win.upgrade() { w.global::<crate::T>().set_kind(self.client().map_or(0, |c| if c.kind() == Kind::Qbittorrent { 1 } else { 2 })) }
-        let trouble = h.get(&now).filter(|x| x.0 == 2).map(|x| x.1.clone()).unwrap_or_default(); let ready = h.get(&now).is_some_and(|x| x.0 == 1) || self.client().is_some_and(|c| c.store.lock().unwrap().rev > 0); self.app(|a| { a.set_trouble(trouble.into()); a.set_ready(ready) })
+        let ready = h.get(&now).is_some_and(|x| x.0 == 1) || self.client().is_some_and(|c| c.store.lock().unwrap().rev > 0); self.app(|a| a.set_ready(ready))
     }
     pub fn put_server(self: &Rc<Self>, p: Profile) { { let mut s = self.set.borrow_mut(); if let Some(x) = s.profiles.iter_mut().find(|x| x.id == p.id) { *x = p.clone() } else { s.profiles.push(p.clone()) } } self.clients.borrow_mut().remove(&p.id); self.health.borrow_mut().remove(&p.id); self.switch(p.id); self.save() }
     pub fn drop_server(self: &Rc<Self>, id: u64) { self.set.borrow_mut().profiles.retain(|p| p.id != id); self.clients.borrow_mut().remove(&id); self.health.borrow_mut().remove(&id); let n = self.set.borrow().profiles.first().map_or(0, |p| p.id); self.switch(n); self.save(); self.chips() }
     fn edit_server(self: &Rc<Self>, id: u64) { let p = self.set.borrow().profiles.iter().find(|p| p.id == id).cloned(); if let Some(p) = p { pages::server_form(self, p) } }
 
     fn polled(self: &Rc<Self>, id: u64, r: Res<()>) {
-        let h = match &r { Ok(()) => (1, String::new()), Err(e) => (2, e.to_string()) }; let was = self.health.borrow_mut().insert(id, h.clone()); if was != Some(h) { self.chips() }
+        let h = match &r { Ok(()) => (1, String::new()), Err(Error::Denied(e)) => (3, e.clone()), Err(e) => (2, e.to_string()) }; let was = self.health.borrow_mut().insert(id, h.clone()); let back = h.0 == 1 && was.as_ref().is_some_and(|w| w.0 != 1); if was != Some(h) { self.chips() }
+        if r.is_ok() { self.heard.borrow_mut().insert(id, Instant::now()); }
         let Some(c) = self.client().filter(|c| c.profile.id == id) else { return };
+        self.expect_news(); if back { if self.failed.take().is_some() { let t = self.tab(); self.reload(t) } self.say(format!("Connected to {} again", c.profile.title())) }
         if r.is_ok() {
             let done = std::mem::take(&mut c.store.lock().unwrap().finished); match done.len() { 0 => (), 1 => self.say(format!("Finished: {}", done[0])), n => self.say(format!("{n} torrents finished")) }
-            self.relist(false); if let Some((p, t)) = self.top() { if p.alive(self) { p.tick(self, t); self.show() } else { self.pop() } }
-        } else if matches!(r, Err(Error::Offline(_))) { self.app(|a| { a.set_down("–".into()); a.set_up("–".into()) }) }
+            self.relist(false); let idle = self.peeks.borrow().get(&id).is_none_or(|n| *n == 0); if let Some((p, t)) = self.top() { if !p.alive(self) { self.pop() } else { // Never pile questions on a server that's still busy with the last ones.
+                if idle { p.tick(self, t) } self.show() } }
+        } else if self.failed.borrow().is_none() { self.show() }
+    }
+    /// Says how the connection is, and comes back to it when an answer is overdue.
+    pub fn expect_news(self: &Rc<Self>) {
+        let Some(c) = self.client() else { self.overdue.stop(); return self.app(|a| { a.set_notice("".into()); a.set_wait("".into()) }) }; let id = c.profile.id; let name = c.profile.title().to_string(); let have = c.store.lock().unwrap().rev > 0;
+        let heard = self.heard.borrow().get(&id).copied(); let age = heard.map(|h| h.elapsed().as_secs()); let every = self.set.borrow().every; let (state, why) = self.health.borrow().get(&id).cloned().unwrap_or_default(); let late = every + 5;
+        let (mut notice, mut wait, mut kind, mut next) = (String::new(), String::new(), 0, 0u64); let ago = |s: u64| if s < 60 { "a moment ago".to_string() } else { format!("{} ago", fmt::span(s as i64 / 60 * 60).trim_end_matches(" 0s")) };
+        let stale = have && (state > 1 || age.is_none_or(|a| a >= late)); if !have && state < 2 && self.waiting.get().is_none() { self.waiting.set(Some(Instant::now())) }
+        match (have, state) {
+            (_, 3) => { kind = 3; if have { notice = why } else { wait = why } }
+            (true, 2) => { kind = 2; let plain = ["The connection", "Nothing is", "The server closed"].iter().any(|p| why.starts_with(p)); notice = format!("Lost the connection to {name}.{} This is from {}. Trying again by itself.", if plain { String::new() } else { format!(" {why}") }, ago(age.unwrap_or(0))) }
+            (false, 2) => { kind = 2; wait = format!("Can't connect to {name}.\n{why}\n\nTrying again by itself."); self.waiting.set(None) }
+            // Just back from somewhere else: give the answer a moment before remarking on it.
+            (true, _) if stale && self.turned.get().elapsed().as_secs() < 4 => next = 4,
+            (true, _) => match age { Some(a) if a >= late => { kind = 1; notice = format!("{name} is slow to answer. This is from {}.", ago(a)); next = 15 } a => next = late - a.unwrap_or(late - 1).min(late - 1) },
+            (false, _) => { let s = self.waiting.get().map_or(0, |w| w.elapsed().as_secs()); next = 1; wait = if s < 4 { format!("Connecting to {name}…") } else { kind = 1; format!("Waiting for {name}, {s} seconds so far.{}", if s < 12 { "" } else { "\n\nA server that was asleep, or has a very long list, can take a while. You can use another server in the meantime." }) } }
+        }
+        if have || state > 1 { self.waiting.set(None) } if self.list.stale.replace(stale) != stale { self.list.touch(); self.relist(true) }
+        self.app(|a| { a.set_notice(notice.into()); a.set_wait(wait.into()); a.set_notice_kind(kind); a.set_stale(stale) });
+        if next == 0 { self.overdue.stop() } else { self.overdue.start(slint::TimerMode::SingleShot, Duration::from_secs(next), || if let Some(u) = ui() { u.expect_news() }) }
     }
     /// Brings the list up to date, if there's anything new or `must`.
     pub fn relist(self: &Rc<Self>, must: bool) {
         let c = self.client(); let now = c.as_ref().map_or((0, 0), |c| (c.profile.id, c.store.lock().unwrap().rev)); if !must && self.seen.get() == now { return } self.seen.set(now);
         let f = self.filter.borrow().clone(); { let s = self.set.borrow(); self.list.refresh(&f, &self.find.borrow(), s.sort, s.reverse) } let chosen = self.list.tidy();
         let t = c.as_ref().map(|c| c.store.lock().unwrap().totals.clone()).unwrap_or_default(); let n = self.list.row_count(); let all = c.as_ref().map_or(0, |c| c.store.lock().unwrap().torrents.len());
-        let empty = if self.set.borrow().profiles.is_empty() { "Control qBittorrent and Transmission from here.\nStart by adding a server." } else if now.1 == 0 { "Connecting…" } else if all == 0 { "No torrents on this server yet." } else { "Nothing matches." };
+        let empty = if self.set.borrow().profiles.is_empty() { "Control qBittorrent and Transmission from here.\nStart by adding a server." } else if now.1 == 0 { "" } else if all == 0 { "No torrents on this server yet." } else { "Nothing matches." };
         let mut foot = vec![]; if let Some(c) = &c && now.1 > 0 { foot.push(format!("{} {}", c.kind().name(), t.version)); foot.push(if n == all { format!("{all} torrents") } else { format!("{n} of {all} torrents") }); if t.free > 0 { foot.push(format!("{} free", fmt::bytes(t.free as u64))) } if c.kind() == Kind::Qbittorrent { foot.push(match t.connection.as_str() { "firewalled" => "Firewalled".into(), "disconnected" => "Not connected to peers".into(), _ => format!("{} DHT nodes", t.dht) }) } }
-        self.app(|a| { a.set_down(fmt::speed(t.dl).into()); a.set_up(fmt::speed(t.ul).into()); a.set_slow(t.slow); a.set_foot(foot.join("   ·   ").into()); a.set_empty(if n == 0 { empty.into() } else { "".into() }); a.set_selected(chosen as i32); a.set_filter_name(list::filter_name(&f).into()) });
+        self.app(|a| { if self.list.stale.get() || now.1 == 0 { a.set_down("–".into()); a.set_up("–".into()) } else { a.set_down(fmt::speed(t.dl).into()); a.set_up(fmt::speed(t.ul).into()) } a.set_slow(t.slow); a.set_foot(foot.join("   ·   ").into()); a.set_empty(if n == 0 { empty.into() } else { "".into() }); a.set_selected(chosen as i32); a.set_filter_name(list::filter_name(&f).into()) });
         if self.wide() { let v = c.map(|c| list::sides(&c, &f)).unwrap_or_default(); let m = &self.sides; if m.row_count() != v.len() { m.set_vec(v) } else { for (i, s) in v.into_iter().enumerate() { if m.row_data(i).as_ref() != Some(&s) { m.set_row_data(i, s) } } } }
     }
     pub fn set_filter(self: &Rc<Self>, f: &str) { if f.is_empty() { return } *self.filter.borrow_mut() = f.into(); self.clear(); self.relist(true) }
@@ -206,10 +237,10 @@ impl Ui {
 
     pub fn act(self: &Rc<Self>, k: &str) {
         match k {
-            "back" => { back(); } "page-button" => if let Some((p, _)) = self.top() { if self.busy.get() == 0 && !p.button().is_empty() { p.press(self) } }, "page-extra" => if let Some((p, _)) = self.top() { p.press_extra(self) }, "quiet" => self.app(|a| a.set_toast("".into())),
+            "back" => { back(); } "page-button" => if let Some((p, _)) = self.top() { if !self.busy.borrow().contains(&self.front()) && !p.button().is_empty() { p.press(self) } }, "page-extra" => if let Some((p, _)) = self.top() { p.press_extra(self) }, "quiet" => self.app(|a| a.set_toast("".into())),
             "clear" => self.clear(), "all" => { let ids = self.list.ids(); let mut p = self.list.picked.borrow_mut(); let every = ids.iter().all(|i| p.contains(i)); p.clear(); if !every { p.extend(ids) } drop(p); self.chosen_changed() }
             "start" => { self.deed(self.chosen(), Act::Start, "Started"); self.clear() } "stop" => { self.deed(self.chosen(), Act::Stop, "Stopped"); self.clear() } "delete" => torrent::remove(self, self.chosen()), "actions" => torrent::actions(self, self.chosen()),
-            "add" => server::add(self, ""), "tools" => self.start(Rc::new(pages::Tools)), "servers" => self.start(Rc::new(pages::Servers)), "new-server" => pages::server_form(self, pages::blank_server(self)), "fix" => { let id = self.client().map_or(0, |c| c.profile.id); self.edit_server(id) }
+            "add" => server::add(self, ""), "tools" => self.start(Rc::new(pages::Tools)), "servers" => self.start(Rc::new(pages::Servers)), "again" => { self.waiting.set(None); self.poke(); self.expect_news() } "new-server" => pages::server_form(self, pages::blank_server(self)), "fix" => { let id = self.client().map_or(0, |c| c.profile.id); self.edit_server(id) }
             "slow" => { let on = !self.app(|a| a.get_slow()); self.ask(move |c| c.slow(on), move |u, _| { u.app(|a| a.set_slow(on)); u.say(if on { "Slow mode is on: the alternative limits apply" } else { "Slow mode is off" }); u.poke() }) }
             "sort" => { let now = self.set.borrow().sort; self.choose("Sort by (again to reverse)", list::SORTS.iter().map(|s| s.to_string()).collect(), Some(now as usize), |u, n| u.order(n as i32)) }
             "filters" => if let Some(c) = self.client() { let v = list::sides(&c, &self.filter.borrow()); let v: Vec<_> = v.into_iter().filter(|s| !s.head).collect(); let on = v.iter().position(|s| s.on); let kind = |k: &str| match k.split(':').next() { Some("cat") => "Category: ", Some("tag") => if c.kind() == Kind::Qbittorrent { "Tag: " } else { "Label: " }, Some("at") => "Tracker: ", _ => "" }; let names = v.iter().map(|s| format!("{}{} ({})", if s.key.contains(':') { kind(&s.key) } else { "" }, s.name, s.count)).collect(); let keys: Vec<String> = v.iter().map(|s| s.key.to_string()).collect(); self.choose("Show", names, on, move |u, n| u.set_filter(&keys[n])) },

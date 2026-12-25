@@ -11,14 +11,16 @@ Control [qBittorrent](https://www.qbittorrent.org) and [Transmission](https://tr
 
 ## What it does
 
-- **Any number of servers**, side by side. The app is blue while you control a qBittorrent and red for a Transmission, so you always know which one you're on.
+- **Any number of servers**, side by side. The app is blue while you control a qBittorrent and red for a Transmission, so you always know which one you're on. You can turn that off and use the theme's own colour.
 - **Torrents:** find, filter, sort, choose several at once; start, stop, force, check, announce, queue, move, rename, limit, tag, categorise, remove. Details, files with priorities, trackers, web seeds and peers for each.
 - **Adding:** magnet links, web addresses and .torrent files, with a look inside the file before you add it. Opens magnet links and .torrent files from other apps.
 - **Server settings:** all of them, by name, with search.
 - **qBittorrent extras:** search plugins, RSS feeds and download rules, categories, tags, torrent creator, logs.
 - **Transmission extras:** bandwidth groups, labels, port test, blocklist.
 - **API explorer:** every request either server understands, as a form. A test compares the list with qBittorrent's source code. There's also a page to write requests by hand.
-- **Slow mode**, statistics, day and night themes, and an updater.
+- **Your look:** six sets of colours for day and night, one of them high contrast, and five layouts: standard, compact, cards, detailed, and classic, which puts the details under the table like qBittorrent itself.
+- **Bad connections:** when a server drops out or goes quiet, the app says so, dims what's old, and comes back by itself. A slow server never holds up another one.
+- **Slow mode**, statistics, and an updater.
 
 Tested automatically with qBittorrent 4.6, 5.0, 5.1 and 5.3, and Transmission 3.0, 4.0 and 4.1. Features that a version doesn't have give a short message instead.
 

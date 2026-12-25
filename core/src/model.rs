@@ -33,11 +33,12 @@ pub struct Torrent {
     pub number: i64, pub priority: i8,
     /// Rises whenever something above changed.
     pub rev: u32,
+    /** The last answer that mentioned it. */ round: u32,
 }
 impl Default for Torrent {
     fn default() -> Self {
         let e: Text = "".into();
-        Torrent { id: e.clone(), name: e.clone(), state: State::Stopped, error: e.clone(), progress: 0., ratio: 0., size: 0, left: 0, downloaded: 0, uploaded: 0, dl: 0, ul: 0, eta: -1, added: 0, finished: 0, activity: 0, seeds: 0, seeds_all: -1, peers: 0, peers_all: -1, queue: 0, dl_limit: 0, ul_limit: 0, category: e.clone(), tags: e.clone(), tracker: e.clone(), path: e, sequential: false, first_last: false, super_seed: false, forced: false, auto: false, private: false, number: 0, priority: 0, rev: 0 }
+        Torrent { id: e.clone(), name: e.clone(), state: State::Stopped, error: e.clone(), progress: 0., ratio: 0., size: 0, left: 0, downloaded: 0, uploaded: 0, dl: 0, ul: 0, eta: -1, added: 0, finished: 0, activity: 0, seeds: 0, seeds_all: -1, peers: 0, peers_all: -1, queue: 0, dl_limit: 0, ul_limit: 0, category: e.clone(), tags: e.clone(), tracker: e.clone(), path: e, sequential: false, first_last: false, super_seed: false, forced: false, auto: false, private: false, number: 0, priority: 0, rev: 0, round: 0 }
     }
 }
 impl Torrent {
@@ -54,9 +55,19 @@ pub struct Totals {
     pub dht: i64, pub connection: String, pub queueing: bool, pub version: String,
 }
 
+/// A short, fast hash. The keys come from the person's own server, so nobody is trying to make them collide.
+#[derive(Default, Clone, Copy)]
+pub struct Quick(u64);
+impl std::hash::Hasher for Quick {
+    fn write(&mut self, b: &[u8]) { for c in b.chunks(8) { let mut x = [0u8; 8]; x[..c.len()].copy_from_slice(c); self.0 = (self.0.rotate_left(5) ^ u64::from_le_bytes(x)).wrapping_mul(0x517c_c1b7_2722_0a95) } }
+    fn write_u8(&mut self, n: u8) { self.0 = (self.0.rotate_left(5) ^ n as u64).wrapping_mul(0x517c_c1b7_2722_0a95) }
+    fn finish(&self) -> u64 { self.0 ^ self.0 >> 32 }
+}
+type Fast = std::hash::BuildHasherDefault<Quick>;
+
 #[derive(Default)]
 pub struct Store {
-    pub torrents: Vec<Torrent>, at: HashMap<Text, usize>, texts: HashSet<Text>,
+    pub torrents: Vec<Torrent>, at: HashMap<Text, usize, Fast>, texts: HashSet<Text, Fast>, round: u32,
     pub totals: Totals, pub categories: BTreeMap<String, String>, pub tags: Vec<String>,
     /// Rises on every change that a screen could show.
     pub rev: u32,
@@ -69,7 +80,7 @@ impl Store {
     /// Changes a torrent, making it first if it's new. `f` says whether anything changed.
     pub fn put(&mut self, id: &str, f: impl FnOnce(&mut Torrent, &mut dyn FnMut(&str) -> Text) -> bool) {
         let (i, new) = match self.at.get(id) { Some(i) => (*i, false), None => { let t: Text = id.into(); self.at.insert(t.clone(), self.torrents.len()); self.torrents.push(Torrent { id: t, ..Default::default() }); (self.torrents.len() - 1, true) } };
-        let texts = &mut self.texts; let t = &mut self.torrents[i]; let was = t.complete();
+        let texts = &mut self.texts; let round = self.round; let t = &mut self.torrents[i]; t.round = round; let was = t.complete();
         let mut keep = |s: &str| -> Text { if let Some(t) = texts.get(s) { return t.clone() } let t: Text = s.into(); texts.insert(t.clone()); t };
         if f(t, &mut keep) || new {
             self.rev = self.rev.wrapping_add(1); t.rev = self.rev;
@@ -81,10 +92,9 @@ impl Store {
         self.torrents.swap_remove(i); if let Some(t) = self.torrents.get(i) { self.at.insert(t.id.clone(), i); }
         self.rev = self.rev.wrapping_add(1);
     }
-    pub fn keep_only(&mut self, ids: &HashSet<Text>) {
-        let gone: Vec<Text> = self.torrents.iter().filter(|t| !ids.contains(&t.id)).map(|t| t.id.clone()).collect();
-        for g in gone { self.remove(&g) }
-    }
+    /// Starts a new answer. After a full one, `drop_absent` removes what it left out.
+    pub fn begin(&mut self) { self.round = self.round.wrapping_add(1) }
+    pub fn drop_absent(&mut self) { let gone: Vec<Text> = self.torrents.iter().filter(|t| t.round != self.round).map(|t| t.id.clone()).collect(); for g in gone { self.remove(&g) } }
     pub fn set_totals(&mut self, t: Totals) { if t != self.totals { self.totals = t; self.rev = self.rev.wrapping_add(1) } }
     /// Drops shared texts nobody uses any more.
     pub fn tidy(&mut self) { self.texts.retain(|t| Arc::strong_count(t) > 1); }

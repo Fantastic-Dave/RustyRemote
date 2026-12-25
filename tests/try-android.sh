@@ -14,7 +14,9 @@ Y=104; [ $(adb shell getprop ro.build.version.sdk | tr -d '\r') -ge 35 ] && Y=13
 adb shell am start -a android.intent.action.VIEW -d "'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Test'" $P; sleep 4; shot 5-magnet; adb shell input keyevent BACK; sleep 1
 adb shell cmd uimode night yes; sleep 3; shot 6-night; adb shell settings put system user_rotation 1; adb shell settings put system accelerometer_rotation 0; sleep 4; shot 7-wide; adb shell input keyevent BACK; sleep 1; shot 7-wide-list; adb shell settings put system user_rotation 0; sleep 3
 adb shell dumpsys meminfo $P | grep -E 'TOTAL|Native Heap|Graphics|\.so|EGL|GL' ; A=$(adb shell "cat /proc/\$(pidof $P)/stat" | awk '{print $14+$15}'); sleep 20; B=$(adb shell "cat /proc/\$(pidof $P)/stat" | awk '{print $14+$15}'); echo "CPU over 20 s on the screen: $((B - A)) hundredths of a second"
+kill $Q; sleep 14; shot 9-lost; python3 tests/stand-in.py q 200 >/dev/null 2>&1 & Q=$!; sleep 34; shot 9-regained
 adb shell input keyevent HOME; sleep 3; A=$(adb shell "cat /proc/\$(pidof $P)/stat" | awk '{print $14+$15}'); sleep 20; B=$(adb shell "cat /proc/\$(pidof $P)/stat" | awk '{print $14+$15}'); echo "CPU over 20 s in the background: $((B - A)) hundredths of a second"
 adb shell am start -W -n $P/.MainActivity; sleep 3; shot 8-again
+for L in 1 2 3; do adb shell am force-stop $P; sed "s/\"active\":1/\"active\":1,\"layout\":$L,\"palette\":$L,\"by_server\":false/" s.json > l.json; adb push l.json /data/local/tmp/l.json; adb shell "cp /data/local/tmp/l.json /data/data/$P/files/settings.json; chown $U:$U /data/data/$P/files/settings.json"; adb shell am start -W -n $P/.MainActivity; sleep 5; shot layout-$L; done
 adb logcat -d | grep -E 'RustyRemote|AndroidRuntime|DEBUG|FATAL' | tail -40; adb shell ls -la /data/data/$P/files; adb shell cat /data/data/$P/files/crash.txt && exit 1
 adb shell pidof $P || { echo "it isn't running"; exit 1; }

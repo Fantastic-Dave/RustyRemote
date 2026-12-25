@@ -4,14 +4,19 @@ use serde_json::{Map, Value, json};
 use std::sync::Mutex;
 
 pub enum Api { Q(Qbit), T(Trans) }
-pub struct Client { pub profile: Profile, pub api: Api, pub store: Mutex<Store> }
+pub struct Client { pub profile: Profile, pub api: Api, pub store: Mutex<Store>, polling: Mutex<()> }
 macro_rules! both { ($me:expr, $x:ident => $e:expr) => { match &$me.api { Api::Q($x) => $e, Api::T($x) => $e } } }
 impl Client {
-    pub fn new(p: &Profile) -> Self { Client { profile: p.clone(), api: match p.kind { Kind::Qbittorrent => Api::Q(Qbit::new(p)), Kind::Transmission => Api::T(Trans::new(p)) }, store: Default::default() } }
+    pub fn new(p: &Profile) -> Self { Client { profile: p.clone(), api: match p.kind { Kind::Qbittorrent => Api::Q(Qbit::new(p)), Kind::Transmission => Api::T(Trans::new(p)) }, store: Default::default(), polling: Default::default() } }
     pub fn kind(&self) -> Kind { self.profile.kind }
     pub fn login(&self) -> Res<()> { both!(self, x => x.login()) }
     pub fn version(&self) -> String { both!(self, x => x.version()) }
-    pub fn poll(&self) -> Res<()> { both!(self, x => x.poll(&self.store)) }
+    /// Asks for news, one at a time: two answers crossing each other could leave old numbers behind.
+    pub fn poll(&self) -> Res<()> {
+        let _one = self.polling.lock().unwrap_or_else(|e| e.into_inner());
+        // The first list may be long and the server's disk asleep. After that, silence means something's wrong.
+        crate::http::patience(if self.store.lock().unwrap().rev == 0 { 90 } else { 20 }); both!(self, x => x.poll(&self.store))
+    }
     pub fn afresh(&self) { both!(self, x => x.afresh()) }
     pub fn act(&self, ids: &[Text], a: &Act) -> Res<()> { both!(self, x => x.act(ids, a, &self.store)) }
     pub fn add(&self, a: &Add) -> Res<usize> { both!(self, x => x.add(a)) }

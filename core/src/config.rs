@@ -31,11 +31,12 @@ impl Profile {
 #[serde(default)]
 pub struct Settings {
     pub profiles: Vec<Profile>, pub active: u64, /** 0 like the system, 1 day, 2 night. */ pub theme: i32,
-    /** Seconds between refreshes. */ pub every: u64, pub sort: i32, pub reverse: bool, pub compact: bool,
+    /** Seconds between refreshes. */ pub every: u64, pub sort: i32, pub reverse: bool,
+    /** 0 standard, 1 compact, 2 cards, 3 detailed, 4 classic. */ pub layout: i32, /** Which set of colours. */ pub palette: i32, /** The accent colour tells the kind of server. */ pub by_server: bool,
     /** Looking for updates by itself is off until someone turns it on. */ pub auto_update: bool, pub untested: bool, pub last_check: i64,
     pub width: f32, pub height: f32,
 }
-impl Default for Settings { fn default() -> Self { Settings { profiles: vec![], active: 0, theme: 0, every: 2, sort: 0, reverse: false, compact: false, auto_update: false, untested: true, last_check: 0, width: 1180., height: 760. } } }
+impl Default for Settings { fn default() -> Self { Settings { profiles: vec![], active: 0, theme: 0, every: 2, sort: 0, reverse: false, layout: 0, palette: 0, by_server: true, auto_update: false, untested: true, last_check: 0, width: 1180., height: 760. } } }
 impl Settings {
     pub fn active(&self) -> Option<&Profile> { self.profiles.iter().find(|p| p.id == self.active).or(self.profiles.first()) }
     fn file(dir: &Path) -> PathBuf { dir.join("settings.json") }

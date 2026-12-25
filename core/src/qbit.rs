@@ -1,7 +1,8 @@
 //! qBittorrent's WebUI API, versions 4.1 to 5.3.
 use crate::{config::Profile, fmt, http::{Answer, Error, Http, Res, encode, refused}, model::*};
-use serde_json::{Value, value::RawValue};
-use std::{collections::{BTreeMap, HashSet}, sync::{Mutex, atomic::{AtomicI64, AtomicU32, Ordering::Relaxed}}};
+use serde::de::{Deserialize, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
+use serde_json::{Map, Value};
+use std::{borrow::Cow, fmt::Formatter, sync::{Mutex, atomic::{AtomicI64, AtomicU32, Ordering::Relaxed}}};
 
 pub struct Qbit { http: Http, user: String, pass: String, key: String, cookie: Mutex<String>, api: AtomicU32, version: Mutex<String>, rid: AtomicI64 }
 type P<'a> = &'a [(&'a str, &'a str)];
@@ -69,14 +70,9 @@ impl Qbit {
 
     pub fn poll(&self, st: &Mutex<Store>) -> Res<()> {
         let rid = self.rid.load(Relaxed).to_string(); let body = self.ask("GET", "sync/maindata", &[("rid", &rid)], &[])?.body; let bad = |_| Error::Refused("qBittorrent's answer couldn't be read.".into());
-        // Torrents are read one at a time from the answer as it came. Thousands of them at once would take many times the memory.
-        let mut parts: BTreeMap<&str, &RawValue> = serde_json::from_slice(&body).map_err(bad)?; let torrents: Option<BTreeMap<std::borrow::Cow<str>, &RawValue>> = parts.remove("torrents").and_then(|t| serde_json::from_str(t.get()).ok()); parts.remove("trackers");
-        let v = Value::Object(parts.into_iter().filter_map(|(k, x)| Some((k.to_string(), serde_json::from_str(x.get()).ok()?))).collect());
-        let mut st = st.lock().unwrap(); let full = b(&v, "full_update"); self.rid.store(i(&v, "rid"), Relaxed);
-        if let Some(t) = torrents {
-            for (id, x) in &t { if let Ok(x) = serde_json::from_str::<Value>(x.get()) { st.put(id, |t, k| fill(t, &x, k)) } }
-            if full { let ids: HashSet<Text> = t.keys().map(|k| (&**k).into()).collect(); st.keep_only(&ids) }
-        } else if full { st.keep_only(&HashSet::new()) }
+        // Everything is read in one pass, each value going straight to where it belongs. Building the whole answer in memory first would take many times the space.
+        let mut st = st.lock().unwrap(); st.begin(); let v = Value::Object(serde_json::Deserializer::from_slice(&body).deserialize_map(Whole(&mut st)).map_err(bad)?); drop(body);
+        let full = b(&v, "full_update"); self.rid.store(i(&v, "rid"), Relaxed); if full { st.drop_absent() }
         for g in v["torrents_removed"].as_array().into_iter().flatten().filter_map(|x| x.as_str()) { st.remove(g) }
         let mut more = false;
         if full { more |= set(&mut st.categories, Default::default()); more |= set(&mut st.tags, vec![]) }
@@ -182,15 +178,58 @@ impl Qbit {
 /// Any mix of spaces, commas and new lines becomes the bars qBittorrent wants.
 fn words(t: &str) -> String { t.split(|c: char| c.is_whitespace() || c == ',' || c == '|').filter(|x| !x.is_empty()).collect::<Vec<_>>().join("|") }
 
+/// A plain value, with text left where it is in the answer when it can be.
+enum One<'a> { Str(Cow<'a, str>), Int(i64), Float(f64), Yes(bool), Other }
+impl<'de> Deserialize<'de> for One<'de> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = One<'de>; fn expecting(&self, f: &mut Formatter) -> std::fmt::Result { f.write_str("a value") }
+            fn visit_borrowed_str<E>(self, v: &'de str) -> Result<One<'de>, E> { Ok(One::Str(Cow::Borrowed(v))) }
+            fn visit_str<E>(self, v: &str) -> Result<One<'de>, E> { Ok(One::Str(Cow::Owned(v.into()))) }
+            fn visit_i64<E>(self, v: i64) -> Result<One<'de>, E> { Ok(One::Int(v)) }
+            fn visit_u64<E>(self, v: u64) -> Result<One<'de>, E> { Ok(One::Int(v.min(i64::MAX as u64) as i64)) }
+            fn visit_f64<E>(self, v: f64) -> Result<One<'de>, E> { Ok(One::Float(v)) }
+            fn visit_bool<E>(self, v: bool) -> Result<One<'de>, E> { Ok(One::Yes(v)) }
+            fn visit_unit<E>(self) -> Result<One<'de>, E> { Ok(One::Other) }
+            fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<One<'de>, A::Error> { while m.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {} Ok(One::Other) }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut m: A) -> Result<One<'de>, A::Error> { while m.next_element::<IgnoredAny>()?.is_some() {} Ok(One::Other) }
+        }
+        d.deserialize_any(V)
+    }
+}
+/// The answer as a whole: torrents go to the store, the rest is small and comes back as it is.
+struct Whole<'s>(&'s mut Store);
+impl<'de> Visitor<'de> for Whole<'_> {
+    type Value = Map<String, Value>; fn expecting(&self, f: &mut Formatter) -> std::fmt::Result { f.write_str("an object") }
+    fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<Self::Value, A::Error> {
+        let mut o = Map::new();
+        while let Some(k) = m.next_key::<String>()? { match k.as_str() { "torrents" => m.next_value_seed(Torrents(self.0))?, "trackers" => { m.next_value::<IgnoredAny>()?; } _ => { o.insert(k, m.next_value()?); } } }
+        Ok(o)
+    }
+}
+struct Torrents<'s>(&'s mut Store);
+impl<'de> DeserializeSeed<'de> for Torrents<'_> { type Value = (); fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> { d.deserialize_map(self) } }
+impl<'de> Visitor<'de> for Torrents<'_> {
+    type Value = (); fn expecting(&self, f: &mut Formatter) -> std::fmt::Result { f.write_str("torrents") }
+    fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<(), A::Error> {
+        while let Some(id) = m.next_key::<One>()? { let One::Str(id) = id else { continue }; let mut r = Ok(()); self.0.put(&id, |t, k| match m.next_value_seed(Fields(t, k)) { Ok(c) => c, Err(e) => { r = Err(e); true } }); r? } Ok(())
+    }
+}
+struct Fields<'t, 'k>(&'t mut Torrent, &'k mut dyn FnMut(&str) -> Text);
+impl<'de> DeserializeSeed<'de> for Fields<'_, '_> { type Value = bool; fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<bool, D::Error> { d.deserialize_map(self) } }
+impl<'de> Visitor<'de> for Fields<'_, '_> {
+    type Value = bool; fn expecting(&self, f: &mut Formatter) -> std::fmt::Result { f.write_str("a torrent") }
+    fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<bool, A::Error> { let mut c = false; while let Some(k) = m.next_key::<One>()? { let v: One = m.next_value()?; if let One::Str(k) = k { c |= fill(self.0, &k, &v, self.1) } } Ok(c) }
+}
+
 /// Copies what changed, and says whether anything did.
-fn fill(t: &mut Torrent, x: &Value, k: &mut dyn FnMut(&str) -> Text) -> bool {
-    let mut c = false; let Some(o) = x.as_object() else { return false };
-    for (key, v) in o {
-        let n = || v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)).unwrap_or(0); let big = || n().max(0) as u64; let on = || v.as_bool().unwrap_or(false); let st = || v.as_str().unwrap_or("");
-        c |= match key.as_str() {
+fn fill(t: &mut Torrent, key: &str, v: &One, k: &mut dyn FnMut(&str) -> Text) -> bool {
+    let n = || match v { One::Int(n) => *n, One::Float(f) => *f as i64, _ => 0 }; let float = || match v { One::Int(n) => *n as f64, One::Float(f) => *f, _ => 0. } as f32; let big = || n().max(0) as u64; let on = || matches!(v, One::Yes(true)); let st = || if let One::Str(s) = v { &**s } else { "" };
+    match key {
             "name" => &*t.name != st() && { t.name = st().into(); true },
             "state" => { let e = if st() == "missingFiles" { "Files are missing" } else if st() == "error" { "Stopped by an error" } else { "" }; let e = k(e); set(&mut t.error, e) | set(&mut t.state, state(st())) }
-            "progress" => set(&mut t.progress, v.as_f64().unwrap_or(0.) as f32), "ratio" => set(&mut t.ratio, v.as_f64().unwrap_or(0.) as f32), "size" => set(&mut t.size, big()), "amount_left" => set(&mut t.left, big()),
+            "progress" => set(&mut t.progress, float()), "ratio" => set(&mut t.ratio, float()), "size" => set(&mut t.size, big()), "amount_left" => set(&mut t.left, big()),
             "downloaded" => set(&mut t.downloaded, big()), "uploaded" => set(&mut t.uploaded, big()), "dlspeed" => set(&mut t.dl, big()), "upspeed" => set(&mut t.ul, big()),
             "eta" => set(&mut t.eta, if n() >= 8640000 { -1 } else { n() }), "added_on" => set(&mut t.added, n()), "completion_on" => set(&mut t.finished, n().max(0)), "last_activity" => set(&mut t.activity, n().max(0)),
             "num_seeds" => set(&mut t.seeds, n() as i32), "num_complete" => set(&mut t.seeds_all, n() as i32), "num_leechs" => set(&mut t.peers, n() as i32), "num_incomplete" => set(&mut t.peers_all, n() as i32), "priority" => set(&mut t.queue, n().max(0) as i32),
@@ -198,7 +237,18 @@ fn fill(t: &mut Torrent, x: &Value, k: &mut dyn FnMut(&str) -> Text) -> bool {
             "category" => { let x = k(st()); set(&mut t.category, x) } "tags" => { let x = k(st()); set(&mut t.tags, x) } "tracker" => { let x = k(host(st())); set(&mut t.tracker, x) } "save_path" => { let x = k(st()); set(&mut t.path, x) }
             "seq_dl" => set(&mut t.sequential, on()), "f_l_piece_prio" => set(&mut t.first_last, on()), "super_seeding" => set(&mut t.super_seed, on()), "force_start" => set(&mut t.forced, on()), "auto_tmm" => set(&mut t.auto, on()), "private" => set(&mut t.private, on()),
             _ => false,
-        };
     }
-    c
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn take(st: &mut Store, t: &str) -> Map<String, Value> { st.begin(); let m = serde_json::Deserializer::from_str(t).deserialize_map(Whole(st)).unwrap(); if m.get("full_update").is_some_and(|x| x == true) { st.drop_absent() } m }
+    #[test] fn reads_answers_in_one_pass() {
+        let mut st = Store::default(); let m = take(&mut st, r#"{"rid":1,"full_update":true,"torrents":{"aa":{"name":"One \"x\" \u00e9","state":"downloading","progress":0.5,"ratio":2,"size":100,"amount_left":50,"dlspeed":7,"eta":8640000,"private":null,"new":{"deep":[1,{"x":2}]},"tracker":"https://t.org:80/a"},"bb":{"name":"Two","state":"stoppedUP","size":5,"amount_left":0}},"trackers":{"u":["aa"]},"server_state":{"dl_info_speed":7}}"#);
+        assert_eq!(m["server_state"]["dl_info_speed"], 7); assert!(!m.contains_key("trackers")); let a = st.get("aa").unwrap(); assert_eq!((&*a.name, a.progress, a.ratio, a.dl, a.eta, &*a.tracker, a.state), ("One \"x\" é", 0.5, 2., 7, -1, "t.org", State::Downloading));
+        let (ra, rb) = (a.rev, st.get("bb").unwrap().rev); take(&mut st, r#"{"rid":2,"torrents":{"aa":{"dlspeed":9},"bb":{"size":5}}}"#); assert!(st.get("aa").unwrap().rev != ra && st.get("bb").unwrap().rev == rb); assert_eq!(st.get("aa").unwrap().dl, 9);
+        take(&mut st, r#"{"rid":3,"torrents":{"aa":{"amount_left":0}}}"#); assert_eq!(st.finished.len(), 1); take(&mut st, r#"{"rid":1,"full_update":true,"torrents":{"bb":{"name":"Two"}}}"#); assert!(st.get("aa").is_none() && st.torrents.len() == 1); take(&mut st, r#"{"full_update":true}"#); assert!(st.torrents.is_empty());
+        // An answer cut short is an error, not a crash, and leaves a usable list.
+        st.begin(); assert!(serde_json::Deserializer::from_str(r#"{"torrents":{"cc":{"name":"x","siz"#).deserialize_map(Whole(&mut st)).is_err()); assert!(st.torrents.len() <= 1);
+    }
 }

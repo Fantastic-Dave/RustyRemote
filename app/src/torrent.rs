@@ -22,7 +22,11 @@ impl Detail {
     fn fetch(self: &Rc<Self>, ui: &Rc<Ui>, tab: usize) {
         let (id, me) = (self.id.clone(), self.clone()); let pieces = self.turn.get() % 5 == 0; self.turn.set(self.turn.get() + 1);
         match tab {
-            0 => ui.peek(move |c| Ok((c.info(&id)?, if pieces { c.pieces(&id).ok() } else { None })), move |u, (i, p)| { { let mut s = me.seen.borrow_mut(); s.info = Some(i); if let Some(p) = p { s.pieces = p } } if u.is_top(&me) { u.show() } }),
+            0 => {
+                // The pieces are a long answer, so they come separately and don't hold up the rest.
+                if pieces { let (id, me) = (id.clone(), me.clone()); ui.peek(move |c| Ok(c.pieces(&id).unwrap_or_default()), move |u, p| { me.seen.borrow_mut().pieces = p; if u.is_top(&me) { u.show() } }) }
+                ui.peek(move |c| c.info(&id), move |u, i| { me.seen.borrow_mut().info = Some(i); if u.is_top(&me) { u.show() } })
+            }
             1 => ui.peek(move |c| c.files(&id), move |u, mut f| { f.sort_by(|a, b| (a.name.rsplit_once('/').map(|x| x.0), &a.name).cmp(&(b.name.rsplit_once('/').map(|x| x.0), &b.name))); me.seen.borrow_mut().files = Some(f); if u.is_top(&me) { u.show() } }),
             2 => ui.peek(move |c| Ok((c.trackers(&id)?, c.seeds(&id).unwrap_or_default())), move |u, (t, s)| { { let mut x = me.seen.borrow_mut(); x.trackers = Some(t); x.seeds = s } if u.is_top(&me) { u.show() } }),
             _ => ui.peek(move |c| c.peers(&id), move |u, mut p| { p.sort_by(|a, b| (b.dl + b.ul).cmp(&(a.dl + a.ul)).then(a.address.cmp(&b.address))); me.seen.borrow_mut().peers = Some(p); if u.is_top(&me) { u.show() } }),

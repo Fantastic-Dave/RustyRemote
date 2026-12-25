@@ -1,7 +1,7 @@
 //! Transmission's RPC. Everything here uses the names of version 4.1; older servers (2.80 on) get their own spelling.
 use crate::{config::Profile, fmt, http::{Error, Http, Res, base64, refused}, model::*, qbit::host};
 use serde_json::{Map, Value, json, value::RawValue};
-use std::{cell::Cell, collections::{BTreeMap, HashSet}, sync::{Mutex, atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}}};
+use std::{cell::Cell, collections::BTreeMap, sync::{Mutex, atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}}};
 
 pub struct Trans { http: Http, at: String, auth: String, session: Mutex<String>, modern: AtomicBool, rpc: AtomicU32, version: Mutex<String>, turn: AtomicU32, fields: Mutex<(String, i64)> }
 
@@ -100,7 +100,7 @@ impl Trans {
         let mut inner: BTreeMap<&str, &RawValue> = serde_json::from_str(inner.get()).map_err(bad)?; let rows: Vec<&RawValue> = inner.remove("torrents").and_then(|t| serde_json::from_str(t.get()).ok()).unwrap_or_default(); let removed: Vec<Value> = inner.remove("removed").and_then(|t| serde_json::from_str(t.get()).ok()).unwrap_or_default();
         let stats = self.ask("session_stats", json!({}))?; let slow = turn % 5 == 0; let ses = if slow { Some(self.ask("session_get", if table { json!({"fields": ["alt_speed_enabled", "speed_limit_down", "speed_limit_down_enabled", "speed_limit_up", "speed_limit_up_enabled", "alt_speed_down", "alt_speed_up", "download_dir", "download_queue_enabled"]}) } else { json!({}) })?) } else { None };
         let free = if slow { self.ask("free_space", json!({"path": s(ses.as_ref().unwrap(), "download_dir")})).ok().map(|x| i(&x, "size_bytes")) } else { None };
-        let mut g = st.lock().unwrap(); let mut seen = HashSet::new(); let mut strange = false;
+        let mut g = st.lock().unwrap(); g.begin(); let mut strange = false;
         let keys: Vec<String> = if table { rows.first().and_then(|r| serde_json::from_str::<Vec<&str>>(r.get()).ok()).into_iter().flatten().map(modern_name).collect() } else { vec![] };
         // Fields are asked for in the same order each time, so remember where each question found its answer.
         let found: Vec<Cell<usize>> = vec![Cell::new(usize::MAX); 64]; let turn = Cell::new(0);
@@ -108,10 +108,10 @@ impl Trans {
             let Ok(r) = serde_json::from_str::<Value>(r.get()) else { continue }; let r = if table || modern { r } else { modernise(r) }; turn.set(0);
             let at = |k: &str| -> &Value { if !table { return &r[k] } let n = turn.replace(turn.get() + 1); let c = found.get(n); let i = c.map(|c| c.get()).filter(|i| keys.get(*i).is_some_and(|x| x == k)).or_else(|| { let i = keys.iter().position(|x| x == k)?; if let Some(c) = c { c.set(i) } Some(i) }); i.and_then(|i| r.get(i)).unwrap_or(&Value::Null) };
             let Some(id) = at("hash_string").as_str() else { continue };
-            if full { seen.insert(Text::from(id)); } else if g.get(id).is_none() { strange = true }
+            if !full && g.get(id).is_none() { strange = true }
             g.put(id, |t, k| fill(t, &at, k, full));
         }
-        if full { g.keep_only(&seen); let mut l: Vec<String> = g.torrents.iter().flat_map(|t| t.tags.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect::<Vec<_>>()).collect(); l.sort(); l.dedup(); if l != g.tags { g.tags = l; g.rev = g.rev.wrapping_add(1) } }
+        if full { g.drop_absent(); let mut l: Vec<String> = g.torrents.iter().flat_map(|t| t.tags.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect::<Vec<_>>()).collect(); l.sort(); l.dedup(); if l != g.tags { g.tags = l; g.rev = g.rev.wrapping_add(1) } }
         for n in removed.iter().map(num) { if let Some(id) = g.torrents.iter().find(|t| t.number == n).map(|t| t.id.clone()) { g.remove(&id) } }
         let mut t = g.totals.clone(); let (now, ever) = (&stats["current_stats"], &stats["cumulative_stats"]);
         t.dl = u(&stats, "download_speed"); t.ul = u(&stats, "upload_speed"); t.session_dl = u(now, "downloaded_bytes"); t.session_ul = u(now, "uploaded_bytes"); t.ever_dl = u(ever, "downloaded_bytes"); t.ever_ul = u(ever, "uploaded_bytes"); t.version = self.version(); t.connection = "connected".into();

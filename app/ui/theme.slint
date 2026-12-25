@@ -1,19 +1,26 @@
 import { Palette } from "std-widgets.slint";
 import "../fonts/archivo-400.ttf"; import "../fonts/archivo-600.ttf"; import "../fonts/archivo-700.ttf"; import "../fonts/barlow-semi-condensed-600.ttf";
-/// Steel greys, with one bright colour that says which kind of server you're looking at.
+struct Pal { ground: color, panel: color, card: color, field: color, ink: color, sub: color, line: color, hover: color, accent: color }
+/// Six sets of colours, each for day and night, with one bright colour that can say which kind of server you're looking at.
 export global T {
-    in property <int> theme; in property <int> kind;
+    in property <int> theme; in property <int> kind; in property <int> palette; in property <bool> by-server: true;
     out property <bool> dark: theme == 2 || (theme == 0 && Palette.color-scheme == ColorScheme.dark);
-    out property <color> ground: dark ? #101316 : #e6eaec;
-    out property <color> panel: dark ? #171b1f : #f4f6f7;
-    out property <color> card: dark ? #1e2328 : #ffffff;
-    out property <color> field: dark ? #0c0f11 : #eaeef0;
-    out property <color> ink: dark ? #e8ecef : #161b1f;
-    out property <color> sub: dark ? #9caab4 : #4f5b65;
-    out property <color> line: dark ? #2c343a : #d0d7db;
-    out property <color> hover: dark ? #262c32 : #e9eef0;
-    // Blue for qBittorrent, red for Transmission, rust when there's no server yet.
-    out property <color> accent: kind == 1 ? (dark ? #6cb4f5 : #1a67ab) : kind == 2 ? (dark ? #ff8b7b : #b3261e) : (dark ? #f79a68 : #a8471a);
+    property <Pal> p: dark ? (
+        palette == 0 ? { ground: #101316, panel: #171b1f, card: #1e2328, field: #0c0f11, ink: #e8ecef, sub: #9caab4, line: #2c343a, hover: #262c32, accent: #8fc3e8 } :
+        palette == 1 ? { ground: #000000, panel: #000000, card: #111214, field: #0b0c0d, ink: #f2f3f5, sub: #9ba0a8, line: #25272b, hover: #18191c, accent: #a9b0ff } :
+        palette == 2 ? { ground: #1a120e, panel: #221812, card: #2c201a, field: #130d0a, ink: #f6ebe4, sub: #bfa798, line: #42312a, hover: #33261f, accent: #ff9d66 } :
+        palette == 3 ? { ground: #0d1511, panel: #131d18, card: #1b2720, field: #09100c, ink: #e6f0ea, sub: #98ad9f, line: #283830, hover: #22302a, accent: #6fd6a0 } :
+        palette == 4 ? { ground: #15111c, panel: #1c1725, card: #272032, field: #0f0c15, ink: #eee9f5, sub: #aea2be, line: #372e45, hover: #2e263b, accent: #c9a4ff } :
+        { ground: #000000, panel: #000000, card: #000000, field: #000000, ink: #ffffff, sub: #e6e6e6, line: #ffffff, hover: #2b2b2b, accent: #ffe100 }) : (
+        palette == 0 ? { ground: #e6eaec, panel: #f4f6f7, card: #ffffff, field: #eaeef0, ink: #161b1f, sub: #4f5b65, line: #d0d7db, hover: #e9eef0, accent: #2b5876 } :
+        palette == 1 ? { ground: #ffffff, panel: #ffffff, card: #f5f6f8, field: #f2f3f5, ink: #0b0d10, sub: #545b66, line: #dfe2e7, hover: #f0f2f5, accent: #3b3f9e } :
+        palette == 2 ? { ground: #eee4dd, panel: #f8f2ee, card: #fffdfb, field: #f1e8e2, ink: #2a1b13, sub: #6b5346, line: #dccdc2, hover: #efe5de, accent: #9c4416 } :
+        palette == 3 ? { ground: #e0e8e1, panel: #f1f6f1, card: #ffffff, field: #e6ede7, ink: #14201a, sub: #4a5d51, line: #c8d5cb, hover: #e5ede6, accent: #1d6b43 } :
+        palette == 4 ? { ground: #e8e4ee, panel: #f6f3f9, card: #ffffff, field: #ede9f2, ink: #1f1829, sub: #5d5269, line: #d6cfe0, hover: #eeeaf3, accent: #6b3fa0 } :
+        { ground: #ffffff, panel: #ffffff, card: #ffffff, field: #ffffff, ink: #000000, sub: #1f1f1f, line: #000000, hover: #e0e0e0, accent: #0000b8 });
+    out property <color> ground: p.ground; out property <color> panel: p.panel; out property <color> card: p.card; out property <color> field: p.field; out property <color> ink: p.ink; out property <color> sub: p.sub; out property <color> line: p.line; out property <color> hover: p.hover;
+    // Blue for qBittorrent and red for Transmission, if that's wanted; rust when there's no server yet.
+    out property <color> accent: !by-server ? p.accent : kind == 1 ? (dark ? #6cb4f5 : #1a67ab) : kind == 2 ? (dark ? #ff8b7b : #b3261e) : (dark ? #f79a68 : #a8471a);
     out property <color> on-accent: dark ? #0c1114 : #ffffff;
     out property <color> wash: accent.with-alpha(dark ? 0.16 : 0.12);
     public pure function of-kind(k: int) -> color { return k == 1 ? (dark ? #6cb4f5 : #1a67ab) : (dark ? #ff8b7b : #b3261e); }
