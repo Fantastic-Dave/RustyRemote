@@ -2,6 +2,8 @@
 
 Control qBittorrent and Transmission from Android, Windows and Linux, and switch between servers with one touch.
 
+Six sets of colours for day and night, and five layouts. When a server drops out or is slow, the app says so and comes back by itself.
+
 ## Which file
 - **Android 8 or later:** `android-arm64-v8a.apk` for nearly every phone, or `android-universal.apk` if you're not sure
 - **Windows 10 or later:** `windows-x64-setup.exe`. Also for ARM64 and 32-bit, and as portable programs
