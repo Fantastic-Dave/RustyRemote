@@ -165,7 +165,7 @@ export component Main inherits Window {
     property <bool> wide: self.width >= 820px; property <length> top: root.safe-area-insets.top; property <length> bottom: max(root.safe-area-insets.bottom, root.virtual-keyboard-size.height); property <bool> typing: root.virtual-keyboard-size.height > 0px;
     changed wide => { App.wide = wide; } init => { App.wide = wide; }
     // A phone, or a narrow window.
-    if !wide: VerticalLayout { padding-top: root.top;
+    if !wide: VerticalLayout { padding-top: root.top; padding-left: root.safe-area-insets.left; padding-right: root.safe-area-insets.right;
         Rectangle { height: 54px; HorizontalLayout { padding-left: 12px; padding-right: 4px; spacing: 4px;
             Flickable { horizontal-stretch: 1; content-width: ch.preferred-width; ch := HorizontalLayout { height: parent.height; padding-top: 7px; padding-bottom: 7px; spacing: 6px; for s in App.servers: ServerChip { s: s; } if App.servers.length == 0: Txt { text: "Rusty Remote"; font-size: 19px; font-weight: 700; vertical-alignment: center; } } }
             VerticalLayout { alignment: center; IconTap { icon: App.servers.length == 0 ? Ic.add : Ic.server; says: "Servers"; tapped => { App.do("servers"); } } } } }
@@ -178,11 +178,11 @@ export component Main inherits Window {
                 VerticalLayout { alignment: center; Tap { says: "Add torrent"; on: App.ready; opacity: self.on ? 1 : 0.45; width: 52px; height: 44px; border-radius: 6px; background: T.accent; tapped => { App.do("add"); } Icon { source: Ic.add; tint: T.on-accent; x: 15px; y: 11px; } } } } }
         Rectangle { height: root.typing ? root.bottom : 0px; }
     }
-    if wide: VerticalLayout { padding-top: root.top; padding-bottom: root.bottom;
-        HorizontalLayout { vertical-stretch: 1; if !App.page || root.width >= 1080px: Sidebar { } Middle { wide: true; table: !App.page || root.width >= 1360px; background: T.ground; horizontal-stretch: 1; min-width: 0px; }
+    if wide: VerticalLayout { padding-top: root.top; padding-bottom: root.bottom; padding-left: root.safe-area-insets.left; padding-right: root.safe-area-insets.right;
+        HorizontalLayout { vertical-stretch: 1; if !App.page || root.width >= 1080px: Sidebar { } Middle { wide: true; table: App.page ? root.width >= 1560px : root.width >= 980px; background: T.ground; horizontal-stretch: 1; min-width: 0px; }
             if App.page: Rectangle { width: clamp(root.width * 0.36, 360px, 560px); Rectangle { x: 0px; width: 1px; background: T.line; } PageView { x: 1px; width: parent.width - 1px; edge: true; } } }
         Status { } }
-    if !wide && App.page: Rectangle { background: T.panel; PageView { y: root.top; height: parent.height - root.top; foot: root.bottom; } }
+    if !wide && App.page: Rectangle { background: T.panel; PageView { x: root.safe-area-insets.left; width: parent.width - root.safe-area-insets.left - root.safe-area-insets.right; y: root.top; height: parent.height - root.top; foot: root.bottom; } }
     // Choices.
     if App.sheet != "": Rectangle { background: #0008; TouchArea { clicked => { App.pick(-1); } }
         Rectangle { property <length> want: App.picks.length * 48px + 64px + (root.wide ? 0px : root.bottom); height: min(want, parent.height - root.top - 40px); width: root.wide ? min(420px, parent.width - 40px) : parent.width; y: root.wide ? (parent.height - self.height) / 2 : parent.height - self.height; background: T.panel; border-top-left-radius: 12px; border-top-right-radius: 12px; border-bottom-left-radius: root.wide ? 12px : 0px; border-bottom-right-radius: root.wide ? 12px : 0px; clip: true; TouchArea { }

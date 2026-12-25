@@ -1,7 +1,7 @@
 name: Build
 on:
   workflow_dispatch:
-  push: { tags: ["v*"], branches: [main] }
+  push: { branches: [main] }
 concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   linux:
