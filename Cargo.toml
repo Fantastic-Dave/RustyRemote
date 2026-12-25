@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = ["core", "app"]
+exclude = ["vendor"]
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+[profile.release]
+opt-level = 2
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"
+# Big and rarely busy: small matters more than fast.
+[profile.release.package.rustls]
+opt-level = "s"
+[profile.dev.package."*"]
+opt-level = 1

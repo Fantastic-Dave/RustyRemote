@@ -1,0 +1,68 @@
+[Downloads]
+download_dir|Download folder
+incomplete_dir_enabled|Keep unfinished torrents elsewhere
+incomplete_dir|Folder for unfinished torrents
+start_added_torrents|Start torrents when added
+rename_partial_files|Add .part to unfinished files
+trash_original_torrent_files|Delete .torrent files after adding
+sequential_download|Download in order by default
+default_trackers|Trackers for every public torrent|lines
+cache_size_mib|Disk cache|u:MiB
+[Speed]
+speed_limit_down_enabled|Limit downloads
+speed_limit_down|Download limit|u:kB/s
+speed_limit_up_enabled|Limit uploads
+speed_limit_up|Upload limit|u:kB/s
+alt_speed_enabled|Slow mode
+alt_speed_down|Slow mode download limit|u:kB/s
+alt_speed_up|Slow mode upload limit|u:kB/s
+alt_speed_time_enabled|Turn slow mode on by schedule
+alt_speed_time_begin|From|clock
+alt_speed_time_end|To|clock
+alt_speed_time_day|On|=127:Every day/62:Weekdays/65:Weekends/1:Sunday/2:Monday/4:Tuesday/8:Wednesday/16:Thursday/32:Friday/64:Saturday
+[Queue and seeding]
+download_queue_enabled|Limit downloads at once
+download_queue_size|Most downloading at once
+seed_queue_enabled|Limit seeding at once
+seed_queue_size|Most seeding at once
+queue_stalled_enabled|Don't count stalled torrents
+queue_stalled_minutes|Stalled after|u:minutes
+seed_ratio_limited|Stop at a share ratio
+seed_ratio_limit|Share ratio
+idle_seeding_limit_enabled|Stop when idle
+idle_seeding_limit|Idle for|u:minutes
+[Connection]
+peer_port|Port for incoming connections
+peer_port_random_on_start|Pick a port at random each start
+port_forwarding_enabled|Open the port with UPnP or NAT-PMP
+utp_enabled|µTP
+tcp_enabled|TCP|fixed
+preferred_transports|Protocols, in order|list
+peer_limit_global|Most peers
+peer_limit_per_torrent|Most peers per torrent
+reqq|Requests a peer may queue
+[Privacy and finding peers]
+encryption|Encryption|=required:Require/preferred:Prefer/allowed:Allow
+dht_enabled|DHT
+pex_enabled|Peer exchange (PeX)
+lpd_enabled|Local peer discovery
+blocklist_enabled|Use a blocklist
+blocklist_url|Address of the blocklist
+blocklist_size|Rules in the blocklist|fixed
+anti_brute_force_enabled|Slow down password guessing
+[Programs]
+script_torrent_added_enabled|Run a program when a torrent is added
+script_torrent_added_filename|Program
+script_torrent_done_enabled|Run a program when a torrent finishes
+script_torrent_done_filename|Program
+script_torrent_done_seeding_enabled|Run a program when seeding ends
+script_torrent_done_seeding_filename|Program
+[About this server]
+version|Version|fixed
+rpc_version|RPC version|fixed
+rpc_version_minimum|Oldest RPC version|fixed
+rpc_version_semver|RPC version, in full|fixed
+config_dir|Settings folder|fixed
+session_id|Session|fixed
+download_dir_free_space|Free space|fixed
+units|Units|fixed

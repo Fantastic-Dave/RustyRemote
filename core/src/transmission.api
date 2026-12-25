@@ -1,0 +1,27 @@
+# Every Transmission RPC call: method|parameters|what it does. Names are the current (4.1+) ones; older servers get theirs.
+# parameter = name:kind, "*" = required. Kinds: s text, t several lines, b yes/no, i whole number, f number,
+# I torrents, A list of texts (commas), N list of numbers (commas), F .torrent file (base64), =a/b/c one of these.
+torrent_start|ids:I|Start torrents (none chosen = all)
+torrent_start_now|ids:I|Start torrents ahead of the queue
+torrent_stop|ids:I|Stop torrents
+torrent_verify|ids:I|Check the data again
+torrent_reannounce|ids:I|Announce to trackers now
+torrent_get|ids:I,fields:A*,format:=objects/table|Read any fields of torrents
+torrent_set|ids:I,bandwidth_priority:i,download_limit:i,download_limited:b,upload_limit:i,upload_limited:b,honors_session_limits:b,group:s,labels:A,location:s,peer_limit:i,queue_position:i,files_wanted:N,files_unwanted:N,priority_high:N,priority_normal:N,priority_low:N,seed_idle_limit:i,seed_idle_mode:i,seed_ratio_limit:f,seed_ratio_mode:i,sequential_download:b,sequential_download_from_piece:i,tracker_list:t,tracker_add:A,tracker_remove:N|Change torrents
+torrent_add|filename:s,metainfo:F,download_dir:s,paused:b,labels:A,cookies:s,peer_limit:i,bandwidth_priority:i,files_wanted:N,files_unwanted:N,priority_high:N,priority_normal:N,priority_low:N,sequential_download:b,sequential_download_from_piece:i|Add a torrent from a link, magnet or file
+torrent_remove|ids:I*,delete_local_data:b|Remove torrents
+torrent_set_location|ids:I*,location:s*,move:b|Move torrents to another folder
+torrent_rename_path|ids:I*,path:s*,name:s*|Rename a file or folder of one torrent
+session_get|fields:A|Read settings
+session_set|json:t*|Change settings, as JSON
+session_stats||Speeds and totals
+session_close||Shut Transmission down
+blocklist_update||Download the blocklist again
+port_test|ip_protocol:=ipv4/ipv6|Test whether the peer port is open
+queue_move_top|ids:I*|Move to the top of the queue
+queue_move_up|ids:I*|Move up the queue
+queue_move_down|ids:I*|Move down the queue
+queue_move_bottom|ids:I*|Move to the bottom of the queue
+free_space|path:s*|Free space in a folder on the server
+group_set|name:s*,honors_session_limits:b,speed_limit_down:i,speed_limit_down_enabled:b,speed_limit_up:i,speed_limit_up_enabled:b|Make or change a bandwidth group
+group_get|name:s|Read bandwidth groups

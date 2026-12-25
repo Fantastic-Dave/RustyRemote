@@ -1,0 +1,226 @@
+[Downloads]
+save_path|Default save folder
+temp_path_enabled|Keep unfinished torrents elsewhere
+temp_path|Folder for unfinished torrents
+add_stopped_enabled|Add torrents without starting them
+start_paused_enabled|Add torrents without starting them
+add_to_top_of_queue|Add to the top of the queue
+torrent_content_layout|Folder layout|=Original:As in the torrent/Subfolder:Always make a folder/NoSubfolder:Never make a folder
+torrent_stop_condition|Stop a new torrent when|=None:Never/MetadataReceived:Its details are in/FilesChecked:Its files are checked
+merge_trackers|Merge trackers into torrents already here
+preallocate_all|Reserve disk space for all files first
+incomplete_files_ext|Add .!qB to unfinished files
+use_unwanted_folder|Keep skipped files in an “.unwanted” folder
+auto_delete_mode|Delete .torrent files after adding|=0:Never/1:When added/2:Also when cancelled
+torrent_content_remove_option|When removing files|=Delete:Delete for good/MoveToTrash:Move to the bin if possible
+delete_torrent_content_files|Tick “also delete files” when removing
+confirm_torrent_deletion|Ask before removing torrents (web page)
+torrent_files_backup_enabled|Copy .torrent files to a folder
+torrent_files_backup_dir|Folder for .torrent copies
+torrent_files_finished_backup_dir_enabled|Copy finished .torrent files elsewhere
+torrent_files_finished_backup_dir|Folder for finished .torrent copies
+export_dir|Copy .torrent files to
+export_dir_fin|Copy finished .torrent files to
+remove_torrent_file_backup|Remove the copy with the torrent
+excluded_file_names_enabled|Skip files by name
+excluded_file_names|Names to skip, one per line|lines
+exclude_files_without_extension|Skip files without an extension
+scan_dirs|Watched folders|json
+[Automatic management]
+auto_tmm_enabled|Manage new torrents automatically
+torrent_changed_tmm_enabled|Move a torrent when its category changes
+save_path_changed_tmm_enabled|Move torrents when the default folder changes
+category_changed_tmm_enabled|Move torrents when a category's folder changes
+use_category_paths_in_manual_mode|Use category folders in manual mode too
+use_subcategories|Subcategories
+[Speed]
+dl_limit|Download limit|rate
+up_limit|Upload limit|rate
+alt_dl_limit|Slow mode download limit|rate
+alt_up_limit|Slow mode upload limit|rate
+scheduler_enabled|Turn slow mode on by schedule
+schedule_from_hour|From, hour
+schedule_from_min|From, minute
+schedule_to_hour|To, hour
+schedule_to_min|To, minute
+scheduler_days|On|=0:Every day/1:Weekdays/2:Weekends/3:Monday/4:Tuesday/5:Wednesday/6:Thursday/7:Friday/8:Saturday/9:Sunday
+limit_utp_rate|Limit µTP too
+limit_tcp_overhead|Count overhead towards limits
+limit_lan_peers|Limit peers on the local network
+[Queue and seeding]
+queueing_enabled|Queue torrents
+max_active_downloads|Most downloading at once|u:-1 for no limit
+max_active_uploads|Most seeding at once|u:-1 for no limit
+max_active_torrents|Most active at once|u:-1 for no limit
+max_active_checking_torrents|Most being checked at once
+dont_count_slow_torrents|Don't count slow torrents
+slow_torrent_dl_rate_threshold|Slow means downloading below|u:KiB/s
+slow_torrent_ul_rate_threshold|Slow means uploading below|u:KiB/s
+slow_torrent_inactive_timer|For at least|u:seconds
+max_ratio_enabled|Stop at a share ratio
+max_ratio|Share ratio
+max_seeding_time_enabled|Stop after seeding for a while
+max_seeding_time|Seeding time|u:minutes
+max_inactive_seeding_time_enabled|Stop after seeding without activity
+max_inactive_seeding_time|Without activity for|u:minutes
+share_limits_mode|Act when|=MatchAny:Any limit is reached/MatchAll:All limits are reached
+max_ratio_act|Then|=0:Stop the torrent/1:Remove the torrent/3:Remove it and its files/2:Turn on super seeding
+[Connection]
+listen_port|Port for incoming connections
+random_port|Pick a port at random each start
+upnp|Open the port with UPnP or NAT-PMP
+bittorrent_protocol|Protocol|=0:TCP and µTP/1:TCP/2:µTP
+max_connec|Most connections|u:-1 for no limit
+max_connec_per_torrent|Most connections per torrent|u:-1 for no limit
+max_uploads|Most upload slots|u:-1 for no limit
+max_uploads_per_torrent|Most upload slots per torrent|u:-1 for no limit
+current_network_interface|Network interface|iface
+current_interface_name|Its name
+current_interface_address|Bind to address
+ssl_enabled|SSL torrents
+ssl_listen_port|Port for SSL torrents
+[Privacy and finding peers]
+dht|DHT
+pex|Peer exchange (PeX)
+lsd|Local peer discovery
+encryption|Encryption|=0:Allow/1:Require/2:Turn off
+anonymous_mode|Anonymous mode
+[Proxy]
+proxy_type|Kind|=None:None/SOCKS4:SOCKS4/SOCKS5:SOCKS5/HTTP:HTTP
+proxy_ip|Host
+proxy_port|Port
+proxy_auth_enabled|Sign in to the proxy
+proxy_username|User name
+proxy_password|Password|secret
+proxy_hostname_lookup|Look names up through the proxy
+proxy_bittorrent|Use for BitTorrent
+proxy_peer_connections|Use for peers
+proxy_rss|Use for RSS
+proxy_misc|Use for everything else
+[IP filter]
+ip_filter_enabled|Filter addresses
+ip_filter_path|Filter file
+ip_filter_trackers|Apply to trackers too
+banned_IPs|Banned addresses, one per line|lines
+[Trackers]
+add_trackers_enabled|Add trackers to new downloads
+add_trackers|Trackers to add|lines
+add_trackers_from_url_enabled|Add trackers from an address
+add_trackers_url|Address of the list
+add_trackers_url_list|What that list holds|fixed
+[RSS]
+rss_processing_enabled|Fetch feeds
+rss_refresh_interval|Refresh every|u:minutes
+rss_fetch_delay|Wait between requests to one host|u:seconds
+rss_max_articles_per_feed|Articles kept per feed
+rss_auto_downloading_enabled|Download by rules
+rss_download_repack_proper_episodes|Download REPACK and PROPER episodes
+rss_smart_episode_filters|Smart episode filters|lines
+[Email and programs]
+mail_notification_enabled|Email when a download finishes
+mail_notification_sender|From
+mail_notification_email|To
+mail_notification_smtp|SMTP server
+mail_notification_ssl_enabled|Secure connection
+mail_notification_encryption_type|Encryption|=None:None/STARTTLS:STARTTLS/SMTPS:SMTPS
+mail_notification_auth_enabled|Sign in to the mail server
+mail_notification_username|User name
+mail_notification_password|Password|secret
+autorun_on_torrent_added_enabled|Run a program when a torrent is added
+autorun_on_torrent_added_program|Program
+autorun_enabled|Run a program when a torrent finishes
+autorun_program|Program
+[Web interface]
+web_ui_domain_list|Allowed host names
+web_ui_address|Listen on address
+web_ui_port|Port
+web_ui_upnp|Open the port with UPnP or NAT-PMP
+use_https|HTTPS
+web_ui_https_cert_path|Certificate file
+web_ui_https_key_path|Key file
+web_ui_username|User name
+web_ui_password|New password|secret
+web_ui_api_key|API key|fixed
+bypass_local_auth|No password on the server itself
+bypass_auth_subnet_whitelist_enabled|No password from trusted networks
+bypass_auth_subnet_whitelist|Trusted networks, one per line|lines
+web_ui_max_auth_fail_count|Ban after wrong passwords
+web_ui_ban_duration|Ban for|u:seconds
+web_ui_session_timeout|Sign out after|u:seconds
+web_ui_sessions_count_limit|Most sessions at once
+alternative_webui_enabled|Use another web page
+alternative_webui_path|Its folder
+web_ui_clickjacking_protection_enabled|Clickjacking protection
+web_ui_csrf_protection_enabled|CSRF protection
+web_ui_secure_cookie_enabled|Secure cookie
+web_ui_host_header_validation_enabled|Check the host name
+web_ui_use_custom_http_headers_enabled|Send extra headers
+web_ui_custom_http_headers|Extra headers|lines
+web_ui_reverse_proxy_enabled|Behind a reverse proxy
+web_ui_reverse_proxies_list|Trusted proxies
+dyndns_enabled|Dynamic DNS
+dyndns_service|Service|=0:DynDNS/1:NO-IP
+dyndns_domain|Domain
+dyndns_username|User name
+dyndns_password|Password|secret
+[I2P]
+i2p_enabled|I2P
+i2p_address|Host
+i2p_port|Port
+i2p_mixed_mode|Mixed mode
+i2p_pex_enabled|Peer exchange over I2P
+i2p_inbound_quantity|Inbound tunnels
+i2p_outbound_quantity|Outbound tunnels
+i2p_inbound_length|Inbound length
+i2p_outbound_length|Outbound length
+i2p_inbound_length_variance|Inbound length variance
+i2p_outbound_length_variance|Outbound length variance
+[Log and behaviour]
+locale|Language
+app_instance_name|Name of this qBittorrent
+performance_warning|Log performance warnings
+status_bar_external_ip|Show the outside address (web page)
+store_search_jobs|Keep searches (web page)
+store_search_job_results|Keep search results (web page)
+file_log_enabled|Write a log file
+file_log_path|Log folder
+file_log_backup_enabled|Back the log up when it's big
+file_log_max_size|Big means over|u:KiB
+file_log_delete_old|Delete old backups
+file_log_age|Older than
+file_log_age_type|Counted in|=0:Days/1:Months/2:Years
+[Advanced]
+resume_data_storage_type|Resume data (restart needed)|=Legacy:Fastresume files/SQLite:SQLite database
+memory_working_set_limit|Most memory|u:MiB
+save_resume_data_interval|Save resume data every|u:minutes
+save_statistics_interval|Save statistics every|u:minutes
+torrent_file_size_limit|Largest .torrent file|u:bytes
+confirm_torrent_recheck|Ask before checking again (web page)
+recheck_completed_torrents|Check again when finished
+refresh_interval|Refresh every|u:milliseconds
+resolve_peer_host_names|Look up host names of peers
+resolve_peer_countries|Look up countries of peers
+reannounce_when_address_changed|Announce again when the address changes
+enable_embedded_tracker|Built-in tracker
+embedded_tracker_port|Built-in tracker's port
+embedded_tracker_port_forwarding|Open that port too
+mark_of_the_web|Mark files as from the internet
+ignore_ssl_errors|Ignore SSL errors
+python_executable_path|Python program
+start_paused|Start the session paused
+shutdown_timeout|Wait when shutting down|u:seconds, -1 for no limit
+upload_slots_behavior|Upload slots|=0:Fixed/1:By upload rate
+upload_choking_algorithm|Who gets to download|=0:Round-robin/1:Fastest upload/2:Anti-leech
+utp_tcp_mixed_mode|µTP and TCP together|=0:Prefer TCP/1:Share by peers
+disk_io_type|Disk access (restart needed)|=0:Default/1:Memory mapped/2:POSIX/3:Simple pread and pwrite/4:pread and pwrite
+disk_io_read_mode|Reading|=0:Without the system's cache/1:With the system's cache
+disk_io_write_mode|Writing|=0:Without the system's cache/1:With the system's cache/2:Write-through
+disk_cache|Disk cache|u:MiB, -1 for automatic
+disk_cache_ttl|Disk cache kept for|u:seconds
+disk_queue_size|Disk queue|u:bytes
+checking_memory_use|Memory while checking|u:MiB
+send_buffer_watermark|Send buffer watermark|u:KiB
+send_buffer_low_watermark|Send buffer low watermark|u:KiB
+send_buffer_watermark_factor|Send buffer watermark factor|u:%
+dht_bootstrap_nodes|DHT bootstrap nodes
+webtorrent_stun_server|WebTorrent STUN server

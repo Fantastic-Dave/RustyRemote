@@ -1,0 +1,136 @@
+# Every qBittorrent WebUI API call: group/action|METHOD|parameters|what it does
+# parameter = name:kind, "*" = required. Kinds: s text, t several lines, b yes/no, i whole number, f number,
+# H torrents (joined with |), h one torrent, F file to upload, =a/b/c one of these. METHOD GETF/POSTF = the answer is a file.
+auth/login|POST|username:s,password:s|Sign in (the app does this by itself)
+auth/logout|POST||Sign out
+app/version|GET||Version of qBittorrent
+app/webapiVersion|GET||Version of the API
+app/buildInfo|GET||Library versions qBittorrent was built with
+app/processInfo|GET||When qBittorrent started
+app/shutdown|POST||Shut qBittorrent down
+app/preferences|GET||All settings
+app/setPreferences|POST|json:t*|Change settings, as JSON
+app/defaultSavePath|GET||Default save folder
+app/sendTestEmail|POST||Send a test email
+app/getDirectoryContent|GET|dirPath:s*,mode:=all/dirs/files,withMetadata:b|List a folder on the server
+app/getFreeSpaceAtPath|GET|path:s*|Free space in a folder on the server
+app/cookies|GET||Cookies used for downloading .torrent files
+app/setCookies|POST|cookies:t*|Replace those cookies, as JSON
+app/rotateAPIKey|POST||Make a new API key
+app/deleteAPIKey|POST||Delete the API key
+app/networkInterfaceList|GET||Network interfaces
+app/networkInterfaceAddressList|GET|iface:s*|Addresses of a network interface
+clientdata/load|GET|keys:t|Read data stored by apps (keys as a JSON list)
+clientdata/store|POST|data:t*|Store data for apps, as JSON
+log/main|GET|normal:b,info:b,warning:b,critical:b,last_known_id:i|Main log
+log/peers|GET|last_known_id:i|Peer log
+sync/maindata|GET|rid:i|Everything that changed since the last answer
+sync/torrentPeers|GET|hash:h*,rid:i|Peers of a torrent
+transfer/info|GET||Speeds and totals
+transfer/speedLimitsMode|GET||Whether alternative speed limits are on
+transfer/setSpeedLimitsMode|POST|mode:=0/1*|Turn alternative speed limits on (1) or off (0)
+transfer/toggleSpeedLimitsMode|POST||Switch alternative speed limits
+transfer/downloadLimit|GET||Global download limit, bytes a second
+transfer/setDownloadLimit|POST|limit:i*|Set the global download limit, bytes a second
+transfer/uploadLimit|GET||Global upload limit, bytes a second
+transfer/setUploadLimit|POST|limit:i*|Set the global upload limit, bytes a second
+transfer/getSpeedLimits|GET||Normal and alternative limits together
+transfer/setSpeedLimits|POST|up_limit:i*,dl_limit:i*,alt_up_limit:i*,alt_dl_limit:i*|Set all four limits
+transfer/pauseSession|POST||Pause the whole session
+transfer/resumeSession|POST||Resume the whole session
+transfer/banPeers|POST|peers:s*|Ban peers (host:port, joined with a vertical bar)
+torrents/count|GET||Number of torrents
+torrents/info|GET|filter:=all/downloading/seeding/completed/stopped/running/active/inactive/stalled/stalled_uploading/stalled_downloading/checking/moving/errored,category:s,tag:s,sort:s,reverse:b,limit:i,offset:i,hashes:H,private:b,includeFiles:b,includeTrackers:b|List torrents
+torrents/properties|GET|hash:h*|Details of a torrent
+torrents/trackers|GET|hash:h*|Trackers of a torrent
+torrents/webseeds|GET|hash:h*|Web seeds of a torrent
+torrents/addWebSeeds|POST|hash:h*,urls:s*|Add web seeds (joined with a vertical bar)
+torrents/editWebSeed|POST|hash:h*,origUrl:s*,newUrl:s*|Change a web seed
+torrents/removeWebSeeds|POST|hash:h*,urls:s*|Remove web seeds (joined with a vertical bar)
+torrents/files|GET|hash:h*,indexes:s|Files of a torrent
+torrents/pieceStates|GET|hash:h*|State of each piece
+torrents/pieceHashes|GET|hash:h*|Hash of each piece
+torrents/pieceAvailability|GET|hash:h*|Availability of each piece
+torrents/add|POST|urls:t,torrents:F,savepath:s,downloadPath:s,useDownloadPath:b,category:s,tags:s,rename:s,stopped:b,forced:b,addToTopOfQueue:b,seedMode:b,sequentialDownload:b,firstLastPiecePrio:b,autoTMM:b,stopCondition:=None/MetadataReceived/FilesChecked,contentLayout:=Original/Subfolder/NoSubfolder,upLimit:i,dlLimit:i,ratioLimit:f,seedingTimeLimit:i,inactiveSeedingTimeLimit:i,shareLimitsMode:=Default/MatchAny/MatchAll,shareLimitAction:=Default/Stop/Remove/RemoveWithContent/EnableSuperSeeding,filePriorities:s,downloader:s,cookie:s,ssl_certificate:t,ssl_private_key:t,ssl_dh_params:t|Add torrents
+torrents/delete|POST|hashes:H*,deleteFiles:b*|Remove torrents
+torrents/start|POST|hashes:H*|Start torrents
+torrents/stop|POST|hashes:H*|Stop torrents
+torrents/setForceStart|POST|hashes:H*,value:b*|Force start on or off
+torrents/recheck|POST|hashes:H*|Check the data again
+torrents/reannounce|POST|hashes:H*,urls:s|Announce to trackers now
+torrents/increasePrio|POST|hashes:H*|Move up the queue
+torrents/decreasePrio|POST|hashes:H*|Move down the queue
+torrents/topPrio|POST|hashes:H*|Move to the top of the queue
+torrents/bottomPrio|POST|hashes:H*|Move to the bottom of the queue
+torrents/filePrio|POST|hash:h*,id:s*,priority:=0/1/6/7*|Set the priority of files (0 skip, 1 normal, 6 high, 7 maximum)
+torrents/downloadLimit|POST|hashes:H*|Download limits of torrents
+torrents/setDownloadLimit|POST|hashes:H*,limit:i*|Set download limits, bytes a second
+torrents/uploadLimit|POST|hashes:H*|Upload limits of torrents
+torrents/setUploadLimit|POST|hashes:H*,limit:i*|Set upload limits, bytes a second
+torrents/setShareLimits|POST|hashes:H*,ratioLimit:f*,seedingTimeLimit:i*,inactiveSeedingTimeLimit:i*,shareLimitsMode:=Default/MatchAny/MatchAll*,shareLimitAction:=Default/Stop/Remove/RemoveWithContent/EnableSuperSeeding*|Set share limits (-2 global, -1 none; times in minutes)
+torrents/toggleSequentialDownload|POST|hashes:H*|Switch downloading in order
+torrents/toggleFirstLastPiecePrio|POST|hashes:H*|Switch first and last pieces first
+torrents/setSuperSeeding|POST|hashes:H*,value:b*|Super seeding on or off
+torrents/setAutoManagement|POST|hashes:H*,enable:b*|Automatic management on or off
+torrents/setLocation|POST|hashes:H*,location:s*|Move torrents to another folder
+torrents/setSavePath|POST|id:H*,path:s*|Set the save folder
+torrents/setDownloadPath|POST|id:H*,path:s*|Set the folder for unfinished files
+torrents/rename|POST|hash:h*,name:s*|Rename a torrent
+torrents/setComment|POST|hashes:H*,comment:s*|Set the comment
+torrents/renameFile|POST|hash:h*,oldPath:s*,newPath:s*|Rename a file
+torrents/renameFolder|POST|hash:h*,oldPath:s*,newPath:s*|Rename a folder
+torrents/addTrackers|POST|hash:h*,urls:t*|Add trackers, one per line
+torrents/editTracker|POST|hash:h*,url:s*,newUrl:s,tier:i|Change a tracker
+torrents/removeTrackers|POST|hash:h*,urls:s*|Remove trackers (joined with a vertical bar)
+torrents/addPeers|POST|hashes:H*,peers:s*|Add peers (host:port, joined with a vertical bar)
+torrents/categories|GET||Categories
+torrents/createCategory|POST|category:s*,savePath:s,downloadPathEnabled:b,downloadPath:s,ratioLimit:f,seedingTimeLimit:i,inactiveSeedingTimeLimit:i,shareLimitsMode:=Default/MatchAny/MatchAll,shareLimitAction:=Default/Stop/Remove/RemoveWithContent/EnableSuperSeeding|Make a category
+torrents/editCategory|POST|category:s*,savePath:s,downloadPathEnabled:b,downloadPath:s,ratioLimit:f,seedingTimeLimit:i,inactiveSeedingTimeLimit:i,shareLimitsMode:=Default/MatchAny/MatchAll,shareLimitAction:=Default/Stop/Remove/RemoveWithContent/EnableSuperSeeding|Change a category
+torrents/removeCategories|POST|categories:t*|Remove categories, one per line
+torrents/setCategory|POST|hashes:H*,category:s*|Put torrents in a category
+torrents/tags|GET||Tags
+torrents/createTags|POST|tags:s*|Make tags (joined with commas)
+torrents/deleteTags|POST|tags:s*|Delete tags (joined with commas)
+torrents/addTags|POST|hashes:H*,tags:s*|Add tags to torrents
+torrents/setTags|POST|hashes:H*,tags:s*|Replace the tags of torrents
+torrents/removeTags|POST|hashes:H*,tags:s|Take tags off torrents (none = all of them)
+torrents/export|GETF|hash:h*|Save the .torrent file
+torrents/downloadFile|GETF|hash:h*,file:s*|Download one file of a torrent
+torrents/SSLParameters|GET|hash:h*|SSL parameters
+torrents/setSSLParameters|POST|hash:h*,ssl_certificate:t*,ssl_private_key:t*,ssl_dh_params:t*|Set SSL parameters
+torrents/fetchMetadata|POST|source:s*,downloader:s|Fetch the details behind a link without adding it
+torrents/cancelFetchMetadata|POST|source:s*|Stop fetching them
+torrents/parseMetadata|POST|torrents:F*|Read the details of a .torrent file
+torrents/saveMetadata|GETF|source:s*|Save fetched details as a .torrent file
+torrentcreator/addTask|POST|sourcePath:s*,torrentFilePath:s,format:=hybrid/v2/v1,pieceSize:i,optimizeAlignment:b,paddedFileSizeLimit:i,private:b,ignoreDotfiles:b,startSeeding:b,trackers:s,urlSeeds:s,comment:s,source:s|Make a .torrent from files on the server
+torrentcreator/status|GET|taskID:s|Progress of torrents being made
+torrentcreator/torrentFile|GETF|taskID:s*|Save a finished .torrent
+torrentcreator/deleteTask|POST|taskID:s*|Remove a task
+rss/items|GET|withData:b|Feeds, and their articles
+rss/addFolder|POST|path:s*|Add a folder
+rss/addFeed|POST|url:s*,path:s*,refreshInterval:i|Add a feed
+rss/setFeedURL|POST|path:s*,url:s*|Change the address of a feed
+rss/setFeedRefreshInterval|POST|path:s*,refreshInterval:i*|How often a feed is refreshed, in seconds
+rss/removeItem|POST|path:s*|Remove a feed or folder
+rss/moveItem|POST|itemPath:s*,destPath:s*|Move or rename a feed or folder
+rss/markAsRead|POST|itemPath:s*,articleId:s|Mark as read
+rss/refreshItem|POST|itemPath:s*|Refresh now
+rss/rules|GET||Download rules
+rss/setRule|POST|ruleName:s*,ruleDef:t*|Make or change a rule, as JSON
+rss/renameRule|POST|ruleName:s*,newRuleName:s*|Rename a rule
+rss/cloneRule|POST|sourceName:s*,cloneName:s*|Copy a rule
+rss/removeRule|POST|ruleName:s*|Remove a rule
+rss/matchingArticles|GET|ruleName:s*|Articles a rule matches
+rss/exportRules|GETF||Save all rules as a file
+rss/importRules|POST|rules:F*|Load rules from a file
+search/start|POST|pattern:s*,category:s*,plugins:s*|Start a search
+search/stop|POST|id:i*|Stop a search
+search/status|GET|id:i|Status of searches
+search/results|GET|id:i*,limit:i,offset:i|Results of a search
+search/delete|POST|id:i*|Remove a search
+search/downloadTorrent|POST|torrentUrl:s*,pluginName:s*|Download a result through its plugin
+search/plugins|GET||Search plugins
+search/installPlugin|POST|sources:s*|Install plugins (addresses or paths, joined with a vertical bar)
+search/uninstallPlugin|POST|names:s*|Remove plugins (joined with a vertical bar)
+search/enablePlugin|POST|names:s*,enable:b*|Turn plugins on or off
+search/updatePlugins|POST||Update all plugins
