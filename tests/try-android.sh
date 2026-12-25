@@ -1,0 +1,20 @@
+#!/bin/bash
+# Installs the app on a running emulator, points it at the stand-in servers, and touches its way around.
+set -x; P=io.github.fantasticdave.rustyremote; mkdir -p shots
+(python3 tests/stand-in.py q 200 &) ; (python3 tests/stand-in.py t 20 &)
+adb root; sleep 3; adb wait-for-device; adb install -r out/*-x86_64.apk
+shot() { adb exec-out screencap -p > shots/$1.png; }
+adb shell am start -W -n $P/.MainActivity; sleep 6; shot 0-empty; adb shell am force-stop $P
+U=$(adb shell stat -c %U /data/data/$P | tr -d '\r'); echo '{"profiles":[{"id":1,"name":"Seedbox","host":"10.0.2.2","port":8080,"user":"a","pass":"b"},{"id":2,"name":"NAS","kind":"Transmission","host":"10.0.2.2","port":9091}],"active":1}' > s.json; adb push s.json /data/local/tmp/s.json
+adb shell "mkdir -p /data/data/$P/files; cp /data/local/tmp/s.json /data/data/$P/files/settings.json; chown $U:$U /data/data/$P/files/settings.json; restorecon -R /data/data/$P/files"
+adb shell am start -W -n $P/.MainActivity; sleep 8; shot 1-list
+W=$(adb shell wm size | grep -oE '[0-9]+x' | tail -1 | tr -d x); D=$(adb shell wm density | grep -oE '[0-9]+' | tail -1); H=$(adb shell wm size | grep -oE 'x[0-9]+' | tail -1 | tr -d x); dp() { echo $(($1 * D / 160)); }
+adb shell input tap $(dp 150) $(dp 200); sleep 3; shot 2-torrent; adb shell input keyevent BACK; sleep 2; shot 3-back
+adb shell input tap $(dp 100) $(dp 104); sleep 2; adb shell input text debian; sleep 3; shot 4-typing; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
+adb shell am start -a android.intent.action.VIEW -d "'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Test'" $P; sleep 4; shot 5-magnet; adb shell input keyevent BACK; sleep 1
+adb shell cmd uimode night yes; sleep 3; shot 6-night; adb shell settings put system user_rotation 1; adb shell settings put system accelerometer_rotation 0; sleep 4; shot 7-wide; adb shell settings put system user_rotation 0; sleep 3
+adb shell dumpsys meminfo $P | grep -E 'TOTAL|Native Heap|Graphics|\.so|EGL|GL' ; A=$(adb shell "cat /proc/\$(pidof $P)/stat" | awk '{print $14+$15}'); sleep 20; B=$(adb shell "cat /proc/\$(pidof $P)/stat" | awk '{print $14+$15}'); echo "CPU over 20 s on the screen: $((B - A)) hundredths of a second"
+adb shell input keyevent HOME; sleep 3; A=$(adb shell "cat /proc/\$(pidof $P)/stat" | awk '{print $14+$15}'); sleep 20; B=$(adb shell "cat /proc/\$(pidof $P)/stat" | awk '{print $14+$15}'); echo "CPU over 20 s in the background: $((B - A)) hundredths of a second"
+adb shell am start -W -n $P/.MainActivity; sleep 3; shot 8-again
+adb logcat -d | grep -E 'RustyRemote|AndroidRuntime|DEBUG|FATAL' | tail -40; adb shell ls -la /data/data/$P/files; adb shell cat /data/data/$P/files/crash.txt && exit 1
+adb shell pidof $P || { echo "it isn't running"; exit 1; }

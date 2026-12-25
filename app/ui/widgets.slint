@@ -1,0 +1,38 @@
+import { T } from "theme.slint";
+export global Ic {
+    out property <image> back: @image-url("icons/back.svg"); out property <image> next: @image-url("icons/next.svg"); out property <image> drop: @image-url("icons/drop.svg"); out property <image> close: @image-url("icons/close.svg");
+    out property <image> add: @image-url("icons/add.svg"); out property <image> more: @image-url("icons/more.svg"); out property <image> search: @image-url("icons/search.svg"); out property <image> down: @image-url("icons/down.svg"); out property <image> up: @image-url("icons/up.svg");
+    out property <image> list: @image-url("icons/list.svg"); out property <image> tools: @image-url("icons/tools.svg"); out property <image> play: @image-url("icons/play.svg"); out property <image> stop: @image-url("icons/stop.svg"); out property <image> bin: @image-url("icons/bin.svg");
+    out property <image> slow: @image-url("icons/slow.svg"); out property <image> sort: @image-url("icons/sort.svg"); out property <image> tick: @image-url("icons/tick.svg"); out property <image> server: @image-url("icons/server.svg"); out property <image> folder: @image-url("icons/folder.svg"); out property <image> refresh: @image-url("icons/refresh.svg"); out property <image> copy: @image-url("icons/copy.svg"); out property <image> save: @image-url("icons/save.svg");
+}
+export component Icon inherits Image { in property <color> tint: T.ink; in property <length> size: 22px; width: size; height: size; colorize: tint; image-fit: contain; }
+export component Txt inherits Text { font-family: T.font; font-size: 15px; color: T.ink; }
+export component Tap inherits Rectangle {
+    in property <bool> on: true; in property <string> says; callback tapped(); out property <bool> hot: t.has-hover && on;
+    forward-focus: f; accessible-role: button; accessible-label: says; accessible-enabled: on; accessible-action-default => { root.tapped(); }
+    f := FocusScope { enabled: root.on; focus-on-click: false; key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { root.tapped(); return accept; } return reject; } }
+    t := TouchArea { enabled: root.on; mouse-cursor: pointer; clicked => { root.tapped(); } }
+    Rectangle { background: t.pressed ? T.ink.with-alpha(0.12) : t.has-hover ? T.ink.with-alpha(0.06) : transparent; border-radius: root.border-radius; border-width: f.has-focus ? 2px : 0px; border-color: T.accent; }
+    @children
+}
+export component IconTap inherits Tap { in property <image> icon; in property <color> tint: T.ink; in property <length> size: 22px; width: 44px; height: 44px; border-radius: 6px; opacity: self.on ? 1 : 0.4; Icon { source: root.icon; tint: root.tint; size: root.size; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
+export component Btn inherits Tap {
+    in property <string> text; in property <int> tone; // 0 plain, 1 main, 2 danger
+    says: text; height: 46px; min-width: l.preferred-width + 36px; border-radius: 6px; opacity: self.on ? 1 : 0.5; background: tone == 1 ? T.accent : tone == 2 ? T.tone(4) : T.card; border-width: tone == 0 ? 1px : 0px; border-color: T.line;
+    l := Txt { text: root.text; font-weight: 600; color: root.tone == 0 ? T.ink : T.on-accent; horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%; overflow: elide; }
+}
+export component Switch inherits Rectangle {
+    in property <bool> on; width: 44px; height: 26px; border-radius: 13px; background: on ? T.accent : T.line; animate background { duration: 120ms; }
+    Rectangle { width: 20px; height: 20px; border-radius: 10px; y: 3px; x: root.on ? 21px : 3px; background: root.on ? T.on-accent : T.panel; animate x { duration: 120ms; easing: ease-out; } }
+}
+export component Field inherits Rectangle {
+    in-out property <string> text; in property <string> hint; in property <string> says: hint; in property <bool> multi; in property <InputType> kind: InputType.text; callback edited(string); callback accepted(); out property <bool> busy: ti.has-focus;
+    height: multi ? 120px : 44px; background: T.field; border-radius: 6px; border-width: ti.has-focus ? 2px : 1px; border-color: ti.has-focus ? T.accent : T.line; forward-focus: ti;
+    if root.text == "" && root.hint != "": Txt { text: root.hint; color: T.sub; x: 12px; y: 12px; width: parent.width - 24px; overflow: elide; }
+    if !root.multi: TouchArea { mouse-cursor: MouseCursor.text; clicked => { ti.focus(); } }
+    fl := Flickable { x: 12px; y: 2px; width: parent.width - 24px; height: parent.height - 4px; interactive: root.multi; content-height: root.multi ? max(self.height, ti.preferred-height + 20px) : self.height; content-width: self.width;
+        ti := TextInput { text <=> root.text; y: root.multi ? 9px : 0px; width: fl.width; height: root.multi ? max(fl.height - 18px, self.preferred-height) : fl.height; vertical-alignment: root.multi ? top : center; font-family: T.font; font-size: 15px; color: T.ink; selection-background-color: T.accent; selection-foreground-color: T.on-accent; single-line: !root.multi; wrap: root.multi ? char-wrap : no-wrap; input-type: root.kind; accessible-role: text-input; accessible-label: root.says; accessible-value: self.text;
+            edited => { root.edited(self.text); } accepted => { root.accepted(); }
+            cursor-position-changed(p) => { if (root.multi) { if (p.y + fl.content-y < 0px) { fl.content-y = -p.y; } else if (p.y + 24px + fl.content-y > fl.height - 18px) { fl.content-y = fl.height - 42px - p.y; } } } } }
+    public function take() { ti.focus(); ti.select-all(); }
+}

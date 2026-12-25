@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Rusty Remote
+GenericName=Torrent remote control
+Comment=Control qBittorrent and Transmission
+Exec=rustyremote %U
+Icon=rustyremote
+Categories=Network;FileTransfer;P2P;
+Keywords=torrent;qbittorrent;transmission;magnet;
+MimeType=x-scheme-handler/magnet;application/x-bittorrent;
+StartupWMClass=RustyRemote

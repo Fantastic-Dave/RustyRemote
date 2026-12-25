@@ -1,0 +1,25 @@
+import { Palette } from "std-widgets.slint";
+import "../fonts/archivo-400.ttf"; import "../fonts/archivo-600.ttf"; import "../fonts/archivo-700.ttf"; import "../fonts/barlow-semi-condensed-600.ttf";
+/// Steel greys, with one bright colour that says which kind of server you're looking at.
+export global T {
+    in property <int> theme; in property <int> kind;
+    out property <bool> dark: theme == 2 || (theme == 0 && Palette.color-scheme == ColorScheme.dark);
+    out property <color> ground: dark ? #101316 : #e6eaec;
+    out property <color> panel: dark ? #171b1f : #f4f6f7;
+    out property <color> card: dark ? #1e2328 : #ffffff;
+    out property <color> field: dark ? #0c0f11 : #eaeef0;
+    out property <color> ink: dark ? #e8ecef : #161b1f;
+    out property <color> sub: dark ? #9caab4 : #4f5b65;
+    out property <color> line: dark ? #2c343a : #d0d7db;
+    out property <color> hover: dark ? #262c32 : #e9eef0;
+    // Blue for qBittorrent, red for Transmission, rust when there's no server yet.
+    out property <color> accent: kind == 1 ? (dark ? #6cb4f5 : #1a67ab) : kind == 2 ? (dark ? #ff8b7b : #b3261e) : (dark ? #f79a68 : #a8471a);
+    out property <color> on-accent: dark ? #0c1114 : #ffffff;
+    out property <color> wash: accent.with-alpha(dark ? 0.16 : 0.12);
+    public pure function of-kind(k: int) -> color { return k == 1 ? (dark ? #6cb4f5 : #1a67ab) : (dark ? #ff8b7b : #b3261e); }
+    // What a torrent is doing: 0 stopped, 1 down, 2 up, 3 waiting, 4 wrong.
+    public pure function tone(n: int) -> color { return n == 1 ? (dark ? #58b7e8 : #0b6e99) : n == 2 ? (dark ? #7bd08d : #1f7a38) : n == 3 ? (dark ? #e9bb55 : #8a5b00) : n == 4 ? (dark ? #ff8b7b : #b3261e) : sub; }
+    out property <string> font: "Archivo";
+    // Narrow figures, so a phone fits speeds next to names.
+    out property <string> figures: "Barlow Semi Condensed";
+}

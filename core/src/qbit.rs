@@ -1,4 +1,4 @@
-//! qBittorrent's WebUI API, versions 4.1 to 5.x and the coming 5.3.
+//! qBittorrent's WebUI API, versions 4.1 to 5.3.
 use crate::{config::Profile, fmt, http::{Answer, Error, Http, Res, encode, refused}, model::*};
 use serde_json::Value;
 use std::{collections::HashSet, sync::{Mutex, atomic::{AtomicI64, AtomicU32, Ordering::Relaxed}}};
@@ -61,8 +61,8 @@ impl Qbit {
         let mut a = self.once(method, path, p, files)?;
         if matches!(a.status, 401 | 403) { self.login()?; a = self.once(method, path, p, files)? }
         if (200..300).contains(&a.status) { return Ok(a) }
-        let t = a.text(); let t = t.trim(); let t = if t.starts_with('<') || t.len() > 300 { "" } else { t };
-        refused(match (a.status, t) { (404, "") => "qBittorrent doesn't know that, or no longer has it. An older version may lack this feature.".into(), (409, "") => "qBittorrent couldn't do that in the current state.".to_string(), (c, "") => format!("qBittorrent answered with error {c}."), (_, t) => t.to_string() })
+        let t = a.text(); let t = t.trim(); let t = if t.starts_with('<') || t.len() > 300 || t == "Not Found" || t == "Endpoint does not exist" { "" } else { t };
+        refused(match (a.status, t) { (404, "") => "qBittorrent doesn't know that, or no longer has it. This version of it may lack the feature.".into(), (409, "") => "qBittorrent couldn't do that in the current state.".to_string(), (c, "") => format!("qBittorrent answered with error {c}."), (_, t) => t.to_string() })
     }
     pub fn get(&self, path: &str, p: P) -> Res<Value> { let a = self.ask("GET", path, p, &[])?; serde_json::from_slice(&a.body).map_err(|_| Error::Refused("qBittorrent's answer couldn't be read.".into())) }
     pub fn post(&self, path: &str, p: P) -> Res<()> { self.ask("POST", path, p, &[]).map(|_| ()) }

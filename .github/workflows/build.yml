@@ -1,0 +1,102 @@
+name: Build
+on:
+  workflow_dispatch:
+  push: { tags: ["v*"], branches: [main] }
+concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  linux:
+    strategy: { fail-fast: false, matrix: { include: [ { t: x86_64-unknown-linux-gnu, n: x86_64, d: amd64, on: ubuntu-24.04 }, { t: aarch64-unknown-linux-gnu, n: aarch64, d: arm64, on: ubuntu-24.04-arm }, { t: armv7-unknown-linux-gnueabihf, n: armv7, d: armhf, on: ubuntu-24.04 } ] } }
+    name: Linux ${{ matrix.n }}
+    runs-on: ${{ matrix.on }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add ${{ matrix.t }}
+      - uses: Swatinem/rust-cache@v2
+        with: { key: "${{ matrix.t }}" }
+      # Zig links against an older glibc than this machine's, so the program also runs on older systems.
+      - run: pip install --break-system-packages ziglang cargo-zigbuild
+      - run: cargo zigbuild --release -p rustyremote-app --bin RustyRemote --target ${{ matrix.t }}.2.31
+      - run: desktop/package-linux.sh ${{ matrix.t }} ${{ matrix.n }} ${{ matrix.d }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "linux-${{ matrix.n }}", path: target/dist }
+  windows:
+    strategy: { fail-fast: false, matrix: { include: [ { t: x86_64-pc-windows-msvc, n: x64 }, { t: i686-pc-windows-msvc, n: x86 }, { t: aarch64-pc-windows-msvc, n: arm64 } ] } }
+    name: Windows ${{ matrix.n }}
+    runs-on: windows-latest
+    env: { RUSTFLAGS: "-C target-feature=+crt-static" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add ${{ matrix.t }}
+      - uses: Swatinem/rust-cache@v2
+        with: { key: "${{ matrix.t }}" }
+      - run: cargo build --release -p rustyremote-app --bin RustyRemote --target ${{ matrix.t }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "exe-${{ matrix.n }}", path: "target/${{ matrix.t }}/release/RustyRemote.exe" }
+  setup:
+    name: Windows installers
+    needs: windows
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "exe-*", path: in }
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq nsis
+          V=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1); mkdir -p out; cd desktop
+          for n in x64 x86 arm64; do cp ../in/exe-$n/RustyRemote.exe ../out/RustyRemote-$V-windows-$n-portable.exe; makensis -V2 -DVERSION=$V -DEXE=../in/exe-$n/RustyRemote.exe -DOUT=../out/RustyRemote-$V-windows-$n-setup.exe setup.nsi; done; ls -la ../out
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: out }
+  try-windows:
+    name: Try it on Windows
+    needs: setup
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: out }
+      - shell: pwsh
+        run: |
+          $s = (Get-ChildItem out/*-windows-x64-setup.exe).FullName; Start-Process $s "/S" -Wait; $e = "$env:LOCALAPPDATA\Programs\RustyRemote\RustyRemote.exe"; if (!(Test-Path $e)) { throw "not installed" }
+          mkdir "$env:LOCALAPPDATA\RustyRemote" -Force | Out-Null; '{"profiles":[{"id":1,"name":"Seedbox","host":"127.0.0.1","port":8080,"user":"a","pass":"b"},{"id":2,"name":"NAS","kind":"Transmission","host":"127.0.0.1","port":9091}],"active":1}' | Out-File -Encoding ascii "$env:LOCALAPPDATA\RustyRemote\settings.json"
+          Start-Process python "tests/stand-in.py q 200"; Start-Process python "tests/stand-in.py t 20"; Start-Sleep 2; $p = Start-Process $e -PassThru; Start-Sleep 12
+          if ($p.HasExited) { throw "it stopped: $($p.ExitCode)" } $p.Refresh(); "Memory: {0:n1} MiB private, {1:n1} MiB working set, CPU {2:n2} s" -f ($p.PrivateMemorySize64/1MB), ($p.WorkingSet64/1MB), $p.CPU
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\windows.png")
+          $c = $p.CPU; Start-Sleep 20; $p.Refresh(); "CPU over the next 20 s: {0:n2} s" -f ($p.CPU - $c); Stop-Process $p; $j = Get-Content "$env:LOCALAPPDATA\RustyRemote\settings.json" -Raw; "settings kept: $($j.Length)"
+          Start-Process "$env:LOCALAPPDATA\Programs\RustyRemote\Uninstall.exe" "/S" -Wait; Start-Sleep 3; if (Test-Path $e) { throw "not removed" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: picture-windows, path: windows.png }
+  android:
+    name: Android
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with: { tool: cargo-ndk }
+      - run: |
+          export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724
+          # Phones with 16 KiB memory pages need libraries laid out for them.
+          export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -P 26 build --release -p rustyremote-app --lib
+      - run: android/package.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: android-unsigned, path: target/dist }
+  try-android:
+    name: Try it on Android
+    needs: android
+    runs-on: ubuntu-24.04
+    strategy: { fail-fast: false, matrix: { api: [26, 35] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: android-unsigned, path: out }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          keytool -genkeypair -keystore t.jks -storepass tttttt -alias t -keyalg RSA -dname CN=t -validity 9; $ANDROID_HOME/build-tools/35.0.0/apksigner sign --ks t.jks --ks-pass pass:tttttt out/*-x86_64.apk
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: "${{ matrix.api }}", arch: x86_64, target: "${{ matrix.api == 26 && 'default' || 'default' }}", profile: pixel_5, disable-animations: true, script: bash tests/try-android.sh }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "pictures-android-${{ matrix.api }}", path: shots }
