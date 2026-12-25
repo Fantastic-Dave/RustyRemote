@@ -574,21 +574,12 @@ public class SlintAndroidJavaHelper {
         // a way to get the keyboard area directly.
         Rect visibleRect = new Rect();
         rootView().getWindowVisibleDisplayFrame(visibleRect);
-        int top = windowRect.top - visibleRect.top;
-        int left = windowRect.left - visibleRect.left;
+        // What's hidden at the bottom is only a keyboard when it's taller than any navigation bar: that one is
+        // missing from the visible frame too, and was taken for a keyboard that never went away.
         int bottom = windowRect.bottom - visibleRect.bottom;
-        int right = windowRect.right - visibleRect.right;
-
-        // only take the largest value (it's probably always going to be bottom)
         Rect keyboard = new Rect();
-        if (bottom >= Math.max(left, Math.max(top, right))) {
+        if (bottom > 100 * mActivity.getResources().getDisplayMetrics().density) {
             keyboard.bottom = bottom;
-        } else if (left >= Math.max(top, right)) {
-            keyboard.left = left;
-        } else if (top >= right) {
-            keyboard.top = top;
-        } else {
-            keyboard.right = right;
         }
 
         sendInsets(windowRect, safeArea, keyboard);
