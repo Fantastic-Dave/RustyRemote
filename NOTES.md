@@ -1,8 +1,12 @@
-**First release, untested.** It passes automatic tests against real servers, but nobody has used it day to day yet. Please try it on a server you don't mind making mistakes on.
+**Early version, untested.** It passes automatic tests against real servers, but it has had little day-to-day use yet. Please try it on a server you don't mind making mistakes on.
 
-Control qBittorrent and Transmission from Android, Windows and Linux, and switch between servers with one touch.
-
-Six sets of colours for day and night, and five layouts. When a server drops out or is slow, the app says so and comes back by itself.
+## New in 0.2.0, mostly for computers
+- **Right-click menus** on torrents, files, trackers, peers, servers and the empty space, with all of a torrent's actions, categories and tags in them
+- **A new standard layout** in the manner of VueTorrent: a side panel with speeds, a graph, totals and filters, buttons along the top, and torrents with their facts and coloured tags. The old table is still there under Layout
+- **Details open below the list** and follow what you click; drag the edge to make them bigger. Forms open as dialogs
+- Click to choose, Ctrl or Shift for several, double-click for details, and keys: Enter, Delete, F2, Space, Ctrl+A, arrows
+- Filters add up: a status, a category, a tag and a tracker at once
+- Table: more room for names. And "1 torrents" is now "1 torrent"
 
 ## Which file
 - **Android 8 or later:** `android-arm64-v8a.apk` for nearly every phone, or `android-universal.apk` if you're not sure
