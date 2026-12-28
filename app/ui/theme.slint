@@ -1,6 +1,8 @@
 import { Palette } from "std-widgets.slint";
 import "../fonts/archivo-400.ttf"; import "../fonts/archivo-600.ttf"; import "../fonts/archivo-700.ttf"; import "../fonts/barlow-semi-condensed-600.ttf";
 struct Pal { ground: color, panel: color, card: color, field: color, ink: color, sub: color, line: color, hover: color, accent: color }
+// Where a menu should open, and the words for the button under the mouse.
+export global Ptr { in-out property <length> x; in-out property <length> y; in-out property <string> tip; in-out property <length> tip-x; in-out property <length> tip-y; }
 /// Six sets of colours, each for day and night, with one bright colour that can say which kind of server you're looking at.
 export global T {
     in property <int> theme; in property <int> kind; in property <int> palette; in property <bool> by-server: true;
@@ -24,6 +26,10 @@ export global T {
     out property <color> on-accent: dark ? #0c1114 : #ffffff;
     out property <color> wash: accent.with-alpha(dark ? 0.16 : 0.12);
     public pure function of-kind(k: int) -> color { return k == 1 ? (dark ? #6cb4f5 : #1a67ab) : (dark ? #ff8b7b : #b3261e); }
+    // The panel at the side takes a little of the bright colour.
+    out property <color> side: palette == 5 ? panel : accent.mix(panel, dark ? 13% : 9%); out property <color> tile: palette == 5 ? ground : accent.mix(panel, dark ? 24% : 17%);
+    // Categories and tags each keep a colour of their own.
+    public pure function hue(n: int) -> color { return n == 0 ? (dark ? #e6c46a : #7a5a00) : n == 1 ? (dark ? #8fc7f0 : #1f5f93) : n == 2 ? (dark ? #c9a8f5 : #6a3fa3) : n == 3 ? (dark ? #7fd6bd : #17695a) : n == 4 ? (dark ? #f2a6b8 : #9c2f4c) : n == 5 ? (dark ? #b9cf7c : #4f6612) : sub; }
     // What a torrent is doing: 0 stopped, 1 down, 2 up, 3 waiting, 4 wrong.
     public pure function tone(n: int) -> color { return n == 1 ? (dark ? #58b7e8 : #0b6e99) : n == 2 ? (dark ? #7bd08d : #1f7a38) : n == 3 ? (dark ? #e9bb55 : #8a5b00) : n == 4 ? (dark ? #ff8b7b : #b3261e) : sub; }
     out property <string> font: "Archivo";

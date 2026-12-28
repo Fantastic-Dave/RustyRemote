@@ -39,6 +39,8 @@ impl Screen for Detail {
     fn sub(&self, ui: &Rc<Ui>) -> String { self.now(ui).map(|t| { let i = list::item(&t, false); let mut o = vec![format!("{} {}", i.status, i.done)]; if t.dl > 0 { o.push(format!("↓ {}", i.down)) } if t.ul > 0 { o.push(format!("↑ {}", i.up)) } if !i.eta.is_empty() { o.push(format!("{} left", i.eta)) } o.join("  ·  ") }).unwrap_or_default() }
     fn tabs(&self) -> Vec<&'static str> { vec!["Details", "Files", "Trackers", "Peers"] }
     fn extra(&self) -> &'static str { "more" }
+    fn place(&self) -> i32 { 0 }
+    fn torrent(&self) -> Option<Text> { Some(self.id.clone()) }
     fn progress(&self, ui: &Rc<Ui>) -> f32 { self.now(ui).map_or(0., |t| t.progress) }
     fn alive(&self, ui: &Rc<Ui>) -> bool { self.now(ui).is_some() }
     fn load(self: Rc<Self>, ui: &Rc<Ui>, tab: usize) { self.turn.set(0); self.fetch(ui, tab) }
@@ -115,8 +117,43 @@ pub fn remove(ui: &Rc<Ui>, ids: Vec<Text>) {
 
 /// Everything one or more torrents can be told to do.
 struct Actions { ids: Vec<Text> }
-pub fn actions(ui: &Rc<Ui>, ids: Vec<Text>) { if !ids.is_empty() { ui.push(Rc::new(Actions { ids })) } }
+pub fn actions(ui: &Rc<Ui>, ids: Vec<Text>) { if platform::MOUSE { return menu(ui, ids) } if !ids.is_empty() { ui.push(Rc::new(Actions { ids })) } }
 impl Actions { fn all(&self, ui: &Ui) -> Vec<Torrent> { ui.client().map(|c| { let s = c.store.lock().unwrap(); self.ids.iter().filter_map(|i| s.get(i).cloned()).collect() }).unwrap_or_default() } }
+/// Does one of the things `Actions` offers.
+pub fn run(ui: &Rc<Ui>, ids: Vec<Text>, k: &str) { Rc::new(Actions { ids }).tap(ui, k) }
+/// The same things as a menu at the pointer.
+pub fn menu(ui: &Rc<Ui>, ids: Vec<Text>) {
+    use crate::menu::{pic, *}; let a = Rc::new(Actions { ids: ids.clone() }); let v = a.all(ui); let Some(c) = ui.client() else { return }; if v.is_empty() { return }
+    let q = c.kind() == Kind::Qbittorrent; let one = v.len() == 1; let api = match &c.api { Api::Q(x) => x.api(), Api::T(x) => x.rpc() }; let every = |f: fn(&Torrent) -> bool| v.iter().all(f); let first = &v[0]; let limit = |f: fn(&Torrent) -> i64| if v.iter().all(|t| f(t) == f(first)) { fmt::limit(f(first)) } else { String::new() };
+    let (cats, tags, queueing) = { let s = c.store.lock().unwrap(); (s.categories.keys().cloned().collect::<Vec<_>>(), s.tags.clone(), s.totals.queueing) };
+    let mut o = vec![it("start", pic::PLAY, "Start").able(!every(|t| !t.stopped())), it("stop", pic::STOP, "Stop").able(!every(|t| t.stopped()))];
+    o.push(if q { it("force", pic::BOLT, "Force start").tick(every(|t| t.forced)) } else { it("now", pic::BOLT, "Start now, ahead of the queue") }); o.push(it("remove", pic::BIN, "Remove…").red().value("Delete")); o.push(line());
+    if one { o.push(it("info", pic::INFO, "Show details").value("Enter")) }
+    let mut m = vec![it("move", pic::FOLDER, "Move to another folder…")]; if one { m.push(it("rename", pic::PENCIL, "Rename…").value("F2")) } if q && api >= 21500 { m.push(it("comment", pic::LOG, "Comment…")) } m.extend([it("check", pic::TICK, "Check the data again"), it("announce", pic::HORN, "Announce to trackers"), line()]);
+    if q { m.extend([it("super", 0, "Super seeding").tick(every(|t| t.super_seed)), it("seq", 0, "Download in order").tick(every(|t| t.sequential)), it("fl", 0, "First and last pieces first").tick(every(|t| t.first_last)), it("auto", 0, "Automatic management").tick(every(|t| t.auto))]) }
+    else { if api >= 18 { m.push(it("seq", pic::DOWN, "Download in order…")) } m.push(it("peers", pic::SERVER, "Most peers…")); if api >= 17 { m.push(it("group", pic::SLOW, "Bandwidth group…")) } m.push(it("honour", pic::SLOW, "Follow the global limits…")) }
+    o.push(it("", pic::TOOLS, "Advanced").with(m));
+    if !q { let p = |n: i8| v.iter().all(|t| t.priority.signum() == n); o.push(it("", pic::UP, "Priority").with(vec![it("pri:1", 0, "High").now(p(1)), it("pri:0", 0, "Normal").now(p(0)), it("pri:-1", 0, "Low").now(p(-1))])) }
+    o.push(it("", pic::QUEUE, "Queue").able(queueing || !q).value(if queueing || !q { "" } else { "Off on the server" }).with(vec![it("top", pic::UP, "To the top"), it("up", 0, "Up"), it("down", 0, "Down"), it("bottom", pic::DOWN, "To the bottom")]));
+    if q { let mut m = vec![it("newcat", pic::ADD, "New category…"), it("cat:", 0, "No category").now(every(|t| t.category.is_empty()))]; if !cats.is_empty() { m.push(line()) } m.extend(cats.iter().map(|c| it(&format!("cat:{c}"), 0, &**c).now(v.iter().all(|t| *t.category == **c)))); o.push(it("", pic::LABEL, "Category").with(m)) }
+    if q || api >= 16 { let mut m = vec![it("newtag", pic::ADD, if q { "New tag…" } else { "New label…" }), it("notags", pic::CLOSE, if q { "Take all tags off" } else { "Take all labels off" }).able(!every(|t| t.tags.is_empty()))]; if !tags.is_empty() { m.push(line()) } m.extend(tags.iter().map(|x| it(&format!("tag:{x}"), 0, &**x).tick(v.iter().all(|t| t.has_tag(x))))); o.push(it("", pic::TAG, if q { "Tags" } else { "Labels" }).with(m)) }
+    o.push(it("", pic::SLOW, "Speed and seeding").with(vec![it("dl", pic::DOWN, "Download limit…").value(limit(|t| t.dl_limit)), it("ul", pic::UP, "Upload limit…").value(limit(|t| t.ul_limit)), it("share", pic::STOP, "When to stop seeding…")]));
+    let mut m = vec![it("names", 0, if one { "Name" } else { "Names" }), it("hash", 0, if one { "Hash" } else { "Hashes" })]; if one { m.push(it("magnet", pic::MAGNET, "Magnet link")) } o.push(it("", pic::COPY, "Copy").with(m));
+    if q && one && api >= 20811 { o.push(it("export", pic::SAVE, "Save the .torrent file")) } o.extend([line(), it("every", pic::BOX_ON, "Choose all").value("Ctrl+A")]);
+    let ticked = |k: &str| match k { "force" => every(|t| t.forced), "super" => every(|t| t.super_seed), "seq" => every(|t| t.sequential), "fl" => every(|t| t.first_last), "auto" => every(|t| t.auto), k => k.strip_prefix("tag:").is_some_and(|x| v.iter().all(|t| t.has_tag(x))) };
+    let ticks: Vec<String> = o.iter().chain(o.iter().flat_map(|e| &e.kids)).filter(|e| ticked(&e.key)).map(|e| e.key.clone()).collect();
+    ui.popup(o, move |u, k| {
+        let on = !ticks.iter().any(|x| x == k); if let Some(x) = k.strip_prefix("cat:") { return u.deed(ids, Act::Category(x.into()), if x.is_empty() { "Category taken off" } else { "Category set" }) } if let Some(x) = k.strip_prefix("tag:") { return u.deed(ids, Act::Tag(x.into(), on), if on { "Added" } else { "Taken off" }) } if let Some(n) = k.strip_prefix("pri:") { return u.deed(ids, Act::Priority(n.parse().unwrap_or(0)), "Priority set") }
+        match k { "info" => u.open_torrent(&ids[0]), "every" => u.act("every"), "notags" => u.deed(ids, Act::Tags(vec![]), "Taken off"), "force" | "super" | "fl" | "auto" => a.flip(u, k, on), "seq" if q => a.flip(u, k, on),
+            "newcat" => prompt(u, "New category", "Name", "", "Use it", move |u, v| if !v.is_empty() { u.deed(ids.clone(), Act::Category(v), "Category set") }), "newtag" => prompt(u, if q { "New tag" } else { "New label" }, "Name", "", "Add", move |u, v| { let v = split(&v).join(","); if !v.is_empty() { u.deed(ids.clone(), Act::Tag(v, true), "Added") } }), k => a.tap(u, k) }
+    })
+}
+/// A right click beside the torrents.
+pub fn nowhere(ui: &Rc<Ui>) {
+    use crate::menu::{pic, *}; let on = ui.app(|a| a.get_ready()); let any = !ui.list.ids().is_empty(); let now = ui.set.borrow().sort; let all = ui.list.ids();
+    ui.popup(vec![it("add", pic::ADD, "Add torrent…").value("Ctrl+N").able(on), line(), it("every", pic::BOX_ON, "Choose all").value("Ctrl+A").able(any), it("start", pic::PLAY, "Start everything in this list").able(any), it("stop", pic::STOP, "Stop everything in this list").able(any), line(), it("", pic::SORT, "Sort by").with(list::SORTS.iter().enumerate().map(|(i, s)| it(&format!("sort:{i}"), 0, *s).now(i as i32 == now)).collect()), it("layout", pic::LIST, "Layout…"), it("refresh", pic::REFRESH, "Refresh").value("F5")],
+        move |u, k| match k { "start" => u.deed(all, Act::Start, "Started"), "stop" => u.deed(all, Act::Stop, "Stopped"), k => if let Some(n) = k.strip_prefix("sort:") { u.app(|a| a.invoke_order(n.parse().unwrap_or(0))) } else { u.act(k) } })
+}
 impl Screen for Actions {
     fn title(&self) -> String { if self.ids.len() == 1 { "Actions".into() } else { format!("{} torrents", self.ids.len()) } }
     fn sub(&self, ui: &Rc<Ui>) -> String { if self.ids.len() == 1 { self.all(ui).first().map(|t| t.name.to_string()).unwrap_or_default() } else { String::new() } }

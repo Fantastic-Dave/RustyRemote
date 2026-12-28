@@ -1,5 +1,6 @@
 slint::include_modules!();
 pub mod list;
+pub mod menu;
 pub mod pages;
 pub mod server;
 pub mod torrent;

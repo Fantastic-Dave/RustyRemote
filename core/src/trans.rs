@@ -137,6 +137,8 @@ impl Trans {
             Act::Location { path, relocate } => self.ask("torrent_set_location", json!({"ids": ids, "location": path, "move": relocate})).map(|_| ()),
             Act::Rename(n) => { let was = st.lock().unwrap().get(first).map(|t| t.name.to_string()).unwrap_or_default(); self.ask("torrent_rename_path", json!({"ids": [first], "path": was, "name": n})).map(|_| ()) }
             Act::Tags(t) => self.set(ids, json!({"labels": t})),
+            // Labels can only be set all at once, so torrents that end up with the same ones go together.
+            Act::Tag(t, on) => { let mut by: std::collections::BTreeMap<Vec<String>, Vec<Text>> = Default::default(); { let s = st.lock().unwrap(); for i in ids { let Some(x) = s.get(i) else { continue }; let mut v: Vec<String> = x.tags.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty() && !t.split(',').any(|t| t.trim() == x)).collect(); if *on { v.extend(t.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty())) } by.entry(v).or_default().push(i.clone()) } } by.into_iter().try_for_each(|(v, i)| { self.set(&i, json!({"labels": v}))?; let mut s = st.lock().unwrap(); for i in &i { s.put(i, |t, text| set(&mut t.tags, text(&v.join(", ")))); } Ok(()) }) }
             Act::DownLimit(n) => self.set(ids, if *n > 0 { json!({"download_limited": true, "download_limit": (n / 1000).max(1)}) } else { json!({"download_limited": false}) }), Act::UpLimit(n) => self.set(ids, if *n > 0 { json!({"upload_limited": true, "upload_limit": (n / 1000).max(1)}) } else { json!({"upload_limited": false}) }),
             Act::Share { ratio, idle, .. } => { let mut p = json!({"seed_ratio_mode": match ratio { None => 0, Some(r) if *r >= 0. => 1, _ => 2 }, "seed_idle_mode": match idle { None => 0, Some(r) if *r >= 0 => 1, _ => 2 }}); if let Some(r) = ratio.filter(|r| *r >= 0.) { p["seed_ratio_limit"] = r.into() } if let Some(r) = idle.filter(|r| *r >= 0) { p["seed_idle_limit"] = r.into() } self.set(ids, p) }
             Act::Sequential(on) if self.rpc() >= 18 => self.set(ids, json!({"sequential_download": on})), Act::Sequential(_) => refused("Downloading in order needs Transmission 4.1 or later."),
@@ -150,7 +152,7 @@ impl Trans {
             Act::Comment(_) | Act::Category(_) | Act::FirstLast(_) | Act::SuperSeed(_) | Act::Auto(_) | Act::AddPeers(_) | Act::AddSeed(_) | Act::RemoveSeed(_) => refused("Transmission has no such setting."),
         };
         // The short list leaves out folders, labels and limits.
-        if matches!(a, Act::Location { .. } | Act::Rename(_) | Act::Tags(_) | Act::DownLimit(_) | Act::UpLimit(_) | Act::Priority(_) | Act::AddTrackers(_) | Act::RemoveTracker(_) | Act::EditTracker { .. }) { self.afresh() }
+        if matches!(a, Act::Location { .. } | Act::Rename(_) | Act::Tags(_) | Act::Tag(..) | Act::DownLimit(_) | Act::UpLimit(_) | Act::Priority(_) | Act::AddTrackers(_) | Act::RemoveTracker(_) | Act::EditTracker { .. }) { self.afresh() }
         r
     }
 

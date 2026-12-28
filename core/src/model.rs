@@ -108,7 +108,7 @@ pub enum Act {
     Start, ForceStart(bool), Stop, Recheck, Announce, Delete { files: bool },
     QueueTop, QueueUp, QueueDown, QueueBottom,
     Location { path: String, relocate: bool }, Rename(String), Comment(String),
-    Category(String), Tags(Vec<String>),
+    Category(String), Tags(Vec<String>), /** More tags, or fewer, with commas between; the others stay. */ Tag(String, bool),
     /// Bytes a second; 0 is none.
     DownLimit(i64), UpLimit(i64),
     /// Ratio, then minutes seeded, then minutes idle. `None` follows the server's settings, below zero is no limit.

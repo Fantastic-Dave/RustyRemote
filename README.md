@@ -19,7 +19,8 @@ Control [qBittorrent](https://www.qbittorrent.org) and [Transmission](https://tr
 - **qBittorrent extras:** search plugins, RSS feeds and download rules, categories, tags, torrent creator, logs.
 - **Transmission extras:** bandwidth groups, labels, port test, blocklist.
 - **API explorer:** every request either server understands, as a form. A test compares the list with qBittorrent's source code. There's also a page to write requests by hand.
-- **Your look:** six sets of colours for day and night, one of them high contrast, and five layouts: standard, compact, cards, detailed, and classic, which puts the details under the table like qBittorrent itself.
+- **Your look:** six sets of colours for day and night, one of them high contrast, and six layouts. On a computer the standard one is a dashboard in the manner of [VueTorrent](https://github.com/VueTorrent/VueTorrent); there are also cards, plain tables and more.
+- **Made for a mouse, on a computer:** right-click anything for its menu, click to choose, Ctrl or Shift for several, and double-click for details. Keys: Enter details, Delete remove, F2 rename, Space start or stop, Ctrl+A choose all, Ctrl+N add, F5 refresh, Ctrl+1 to 9 change server.
 - **Bad connections:** when a server drops out or goes quiet, the app says so, dims what's old, and comes back by itself. A slow server never holds up another one.
 - **Slow mode**, statistics, and an updater.
 

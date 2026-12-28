@@ -103,6 +103,7 @@ impl Qbit {
             Act::Location { path, .. } => m("torrents/setLocation", &[("location", path)]),
             Act::Rename(n) => self.post("torrents/rename", &[("hash", first), ("name", n)]), Act::Comment(c) => m("torrents/setComment", &[("comment", c)]),
             Act::Category(c) => { if !c.is_empty() && !st.lock().unwrap().categories.contains_key(c) { let _ = self.post("torrents/createCategory", &[("category", c), ("savePath", "")]); } m("torrents/setCategory", &[("category", c)]) }
+            Act::Tag(t, on) => m(if *on { "torrents/addTags" } else { "torrents/removeTags" }, &[("tags", t)]),
             Act::Tags(t) => { let t = t.join(","); if self.api() >= 21104 { m("torrents/setTags", &[("tags", &t)]) } else { m("torrents/removeTags", &[("tags", "")])?; if t.is_empty() { Ok(()) } else { m("torrents/addTags", &[("tags", &t)]) } } }
             Act::DownLimit(n) => m("torrents/setDownloadLimit", &[("limit", &n.to_string())]), Act::UpLimit(n) => m("torrents/setUploadLimit", &[("limit", &n.to_string())]),
             Act::Share { ratio, time, idle, after } => { let t = |x: &Option<i64>| x.map_or("-2".into(), |v| if v < 0 { "-1".into() } else { v.to_string() }); let r = ratio.map_or("-2".into(), |v| if v < 0. { "-1".to_string() } else { v.to_string() }); m("torrents/setShareLimits", &[("ratioLimit", &r), ("seedingTimeLimit", &t(time)), ("inactiveSeedingTimeLimit", &t(idle)), ("shareLimitsMode", "Default"), ("shareLimitAction", if after.is_empty() { "Default" } else { after })]) }

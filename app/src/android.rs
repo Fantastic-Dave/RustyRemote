@@ -7,6 +7,7 @@ fn on<R>(f: impl FnOnce(&mut JNIEnv, &JClass) -> jni::errors::Result<R>) -> Opti
     let mut e = VM.get()?.attach_current_thread().ok()?; let c: &JClass = SCREEN.get()?.as_obj().into(); let r = f(&mut e, c); if e.exception_check().unwrap_or(false) { let _ = e.exception_clear(); return None } r.ok()
 }
 fn tell(what: &str, t: &str) { on(|e, c| { let t = e.new_string(t)?; e.call_static_method(c, what, "(Ljava/lang/String;)V", &[(&t).into()])?; Ok(()) }); }
+pub const MOUSE: bool = false;
 pub fn copy(t: &str) { tell("copy", t) }
 pub fn share(t: &str) { tell("share", t) }
 pub fn open_url(u: &str) { if ["http://", "https://", "magnet:"].iter().any(|p| u.starts_with(p)) { tell("openUrl", u) } }

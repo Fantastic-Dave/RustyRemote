@@ -3,6 +3,8 @@ use rustyremote_core::fmt;
 use slint::{ComponentHandle, winit_030::{EventResult, WinitWindowAccessor, winit}};
 use std::{cell::RefCell, io::{Read, Write}, net::{TcpListener, TcpStream}, path::{Path, PathBuf}, sync::Mutex, time::Duration};
 const NAME: &str = "RustyRemote";
+/// A mouse and a keyboard: click to choose, click twice to open, and menus at the pointer.
+pub const MOUSE: bool = true;
 
 fn soon(f: impl FnOnce() + Send + 'static) { let _ = slint::invoke_from_event_loop(f); }
 fn say(t: impl Into<String>) { let t = t.into(); soon(move || if let Some(u) = crate::ui::ui() { u.say(t) }) }

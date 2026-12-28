@@ -1,9 +1,13 @@
 import { ListView, ScrollView } from "std-widgets.slint";
-import { T } from "theme.slint";
+import { T, Ptr } from "theme.slint";
 import { Ic, Icon, Txt, Tap, IconTap, Btn, Switch, Field } from "widgets.slint";
 export { T }
 
-export struct Item { id: string, name: string, status: string, tone: int, progress: float, size: string, done: string, down: string, up: string, eta: string, ratio: string, peers: string, tags: string, facts: string, sel: bool }
+export struct Chip { text: string, hue: int, cat: bool }
+export struct Stats { got: string, given: string, all-got: string, all-given: string, ratio: string, free: string }
+// A line of a menu. tick: 0 none, 1 an empty box, 2 a ticked box, 3 the one in use.
+export struct Choice { text: string, value: string, icon: int, tick: int, head: bool, line: bool, sub: bool, on: bool, danger: bool }
+export struct Item { seeds: string, leeches: string, got: string, given: string, added: string, chips: [Chip], id: string, name: string, status: string, tone: int, progress: float, size: string, done: string, down: string, up: string, eta: string, ratio: string, peers: string, tags: string, facts: string, sel: bool }
 // kind: 0 heading, 1 fact, 2 switch, 3 text, 4 choice, 5 button, 6 link to more, 7 item with progress, 8 note, 9 code, 10 pieces, 11 text over several lines
 export struct Row { kind: int, key: string, title: string, sub: string, value: string, hint: string, on: bool, tone: int, progress: float, menu: bool, input: int, picture: image, focus: bool }
 export struct Server { id: int, name: string, kind: int, state: int, active: bool }
@@ -12,11 +16,16 @@ export struct Side { key: string, name: string, count: string, head: bool, on: b
 export global App {
     in property <[Server]> servers; in property <[Item]> items; in property <[Row]> rows; in property <[Side]> sides; in property <[string]> tabs; in property <[string]> picks;
     in property <int> selected; in property <bool> ready; in property <string> notice; in property <int> notice-kind; in property <string> wait; in property <bool> stale; in property <string> empty; in property <string> down; in property <string> up; in property <string> foot; in property <bool> slow; in property <int> layout;
-    in property <int> sort; in property <bool> reverse; in property <string> filter-name; in property <int> tab-main;
+    in property <int> sort; in property <string> sort-name; in property <bool> reverse; in property <string> filter-name; in property <int> tab-main;
     in property <bool> page; in property <string> page-title; in property <string> page-sub; in property <int> page-tab; in property <string> page-button; in property <string> page-extra; in property <int> page-kind; in property <bool> page-busy; in property <float> page-progress: -1;
     in property <string> sheet; in property <int> sheet-on: -1;
     in property <string> dialog; in property <string> dialog-text; in property <string> dialog-yes; in property <bool> dialog-danger; in property <string> dialog-tick; in-out property <bool> dialog-ticked;
     in property <string> toast; in-out property <string> find; in-out property <bool> wide;
+    in property <bool> mouse; in property <int> place: -1; in property <int> under: -1; in property <bool> side-open: true; in property <string> count; in property <int> all-chosen; in property <Stats> stats; in property <image> graph;
+    // The place in the list that the keys are at, and a number that rises to bring it into view. `grab` rises to give the list the keyboard.
+    in-out property <int> at: -1; in-out property <int> look-at; in-out property <int> grab;
+    in property <bool> menu-up; in property <[Choice]> choices; in property <int> menu-tall; in-out property <int> menu-at: -1; in property <[Choice]> sub; in-out property <int> sub-of: -1; in property <int> sub-tall; in property <int> sub-y; in-out property <int> sub-at: -1;
+    callback select(string); callback over(bool, int); callback menu-pick(bool, int); callback menu-away(float, float, bool); callback key(string, bool, bool) -> bool;
     callback do(string); callback server(int); callback server-edit(int); callback open(string); callback held(string); callback chosen(string, bool, bool); callback side(string); callback look(string); callback order(int);
     callback tap(string); callback menu(string); callback flip(string, bool); callback typed(string, string); callback tab(int); callback pick(int); callback answer(bool);
 }
@@ -26,21 +35,27 @@ component Count inherits Rectangle { in property <string> text; in property <col
 component Speed inherits HorizontalLayout { in property <bool> down; in property <string> text; spacing: 2px; Icon { source: root.down ? Ic.down : Ic.up; size: 13px; tint: T.tone(root.down ? 1 : 2); y: 3px; } Count { text: root.text; tint: T.tone(root.down ? 1 : 2); } }
 component Bar inherits Rectangle { in property <float> at; in property <int> tone; height: 8px; border-radius: 4px; background: T.palette == 5 ? T.hover : T.line; clip: true; Rectangle { x: 0px; border-radius: 4px; width: parent.width * clamp(root.at, 0, 1); background: T.tone(root.tone); } }
 
-// One torrent. mode: 0 two lines, 1 a line of the table, 2 one narrow line, 3 with all its facts, 4 a card.
+component Label inherits Txt { font-size: 11px; color: T.sub; height: 14px; overflow: elide; }
+component Fact inherits VerticalLayout { in property <string> name; in property <string> text; in property <color> tint: T.ink; spacing: 2px; Label { text: root.name; } Txt { text: root.text; font-family: T.figures; font-weight: 600; font-size: 15px; color: root.tint; height: 18px; vertical-alignment: center; overflow: elide; } }
+component ChipView inherits Rectangle { in property <Chip> c; height: 18px; y: 1px; border-radius: c.cat ? 4px : 9px; width: min(130px, ct.preferred-width + 16px); background: T.hue(c.hue).with-alpha(T.dark ? 0.2 : 0.14); ct := Txt { x: 8px; width: parent.width - 14px; height: 100%; text: root.c.text; font-size: 12px; font-weight: 600; color: T.hue(root.c.hue); vertical-alignment: center; overflow: elide; } }
+
+// One torrent. mode: 5 the dashboard's, 0 two lines, 1 a line of the table, 2 one narrow line, 3 with all its facts, 4 a card.
 component TorrentRow inherits Rectangle {
     in property <Item> it; in property <int> mode; in property <bool> choosing;
     property <bool> long;
-    background: mode == 4 ? transparent : it.sel ? T.wash : ta.has-hover ? T.hover : transparent;
+    background: mode >= 4 ? transparent : it.sel ? T.wash : ta.has-hover ? T.hover : transparent;
     accessible-role: list-item; accessible-label: it.name + ", " + it.status + ", " + it.done; accessible-item-selected: it.sel; accessible-action-default => { App.open(it.id); }
+    function menu-here() { Ptr.x = ta.absolute-position.x + ta.mouse-x; Ptr.y = ta.absolute-position.y + ta.mouse-y; App.grab += 1; App.chosen(root.it.id, false, false); App.do(App.mouse ? "menu" : "actions"); }
     ta := TouchArea {
-        clicked => { if (root.long) { root.long = false; return; } if (root.choosing) { App.held(root.it.id); } else { App.open(root.it.id); } }
+        clicked => { if (root.long) { root.long = false; return; } if (App.mouse) { return; } if (root.choosing) { App.held(root.it.id); } else { App.open(root.it.id); } }
+        double-clicked => { if (App.mouse) { App.open(root.it.id); } }
         pointer-event(e) => {
-            if (e.kind == PointerEventKind.down) { root.long = false; if (e.button == PointerEventButton.right) { App.chosen(root.it.id, false, false); App.do("actions"); } else if (e.modifiers.control || e.modifiers.shift) { root.long = true; App.chosen(root.it.id, e.modifiers.control, e.modifiers.shift); } else { hold.running = true; } }
+            if (e.kind == PointerEventKind.down) { root.long = false; if (e.button == PointerEventButton.right) { root.menu-here(); } else if (e.modifiers.control || e.modifiers.shift) { root.long = true; App.grab += 1; App.chosen(root.it.id, e.modifiers.control, e.modifiers.shift); } else { if (App.mouse && e.button == PointerEventButton.left) { App.grab += 1; App.select(root.it.id); } hold.running = true; } }
             if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { hold.running = false; }
         }
         moved => { if (abs(self.mouse-x - self.pressed-x) > 10px || abs(self.mouse-y - self.pressed-y) > 10px) { hold.running = false; } }
     }
-    hold := Timer { interval: 480ms; running: false; triggered => { self.running = false; if (ta.pressed) { root.long = true; App.held(root.it.id); } } }
+    hold := Timer { interval: 480ms; running: false; triggered => { self.running = false; if (ta.pressed && !App.mouse) { root.long = true; App.held(root.it.id); } } }
     if root.mode == 0: Rectangle {
         Rectangle { x: 0px; width: 4px; height: parent.height - 1px; y: 0px; background: root.it.sel ? T.accent : transparent; }
         Txt { x: 16px; y: 9px; width: parent.width - 32px; text: root.it.name; font-weight: 600; overflow: elide; }
@@ -54,12 +69,12 @@ component TorrentRow inherits Rectangle {
         Txt { text: root.it.name; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: 0px; font-size: 14px; }
         Txt { text: root.it.status; width: 104px; color: T.tone(root.it.tone); font-size: 13px; vertical-alignment: center; overflow: elide; }
         Count { width: 48px; text: root.it.done; tint: T.ink; } Count { width: 68px; text: root.it.size; } Count { width: 76px; text: root.it.down; tint: T.tone(1); } Count { width: 76px; text: root.it.up; tint: T.tone(2); } Count { width: 62px; text: root.it.eta; }
-        if root.width > 820px: Count { width: 46px; text: root.it.ratio; } if root.width > 900px: Count { width: 124px; text: root.it.peers; } }
+        if root.width > 820px: Count { width: 46px; text: root.it.ratio; } if root.width > 1060px: Count { width: 124px; text: root.it.peers; } }
     if root.mode == 2: HorizontalLayout { x: 0px; width: parent.width; padding-left: 14px; padding-right: 14px; spacing: 10px;
         VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: T.tone(root.it.tone); } }
         Txt { text: root.it.name; font-size: 14px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
         VerticalLayout { alignment: center; HorizontalLayout { spacing: 8px; if root.it.down != "": Speed { down: true; text: root.it.down; } if root.it.down == "" && root.it.up != "": Speed { text: root.it.up; } if root.it.down == "" && root.it.up == "": Count { text: root.it.done; } } } }
-    if root.mode >= 3: Rectangle { x: root.mode == 4 ? 6px : 0px; y: root.mode == 4 ? 6px : 0px; width: parent.width - 2 * self.x; height: parent.height - 2 * self.y; border-radius: root.mode == 4 ? 10px : 0px; border-width: root.mode == 4 ? (root.it.sel ? 2px : 1px) : 0px; border-color: root.it.sel ? T.accent : T.line; background: root.mode == 3 ? transparent : root.it.sel ? T.wash : ta.has-hover ? T.hover : T.card;
+    if root.mode == 3 || root.mode == 4: Rectangle { x: root.mode == 4 ? 6px : 0px; y: root.mode == 4 ? 6px : 0px; width: parent.width - 2 * self.x; height: parent.height - 2 * self.y; border-radius: root.mode == 4 ? 10px : 0px; border-width: root.mode == 4 ? (root.it.sel ? 2px : 1px) : 0px; border-color: root.it.sel ? T.accent : T.line; background: root.mode == 3 ? transparent : root.it.sel ? T.wash : ta.has-hover ? T.hover : T.card;
         VerticalLayout { padding-left: root.mode == 4 ? 14px : 16px; padding-right: self.padding-left; padding-top: root.mode == 4 ? 12px : 10px; padding-bottom: 12px; spacing: 6px; alignment: space-between;
             Txt { text: root.it.name; font-weight: 600; overflow: elide; min-width: 0px; }
             HorizontalLayout { height: 17px; spacing: 10px; Txt { text: root.it.status; font-size: 13px; color: T.tone(root.it.tone); overflow: elide; horizontal-stretch: 1; min-width: 0px; } if root.it.down != "": Speed { down: true; text: root.it.down; } if root.it.up != "": Speed { text: root.it.up; } }
@@ -67,6 +82,19 @@ component TorrentRow inherits Rectangle {
             HorizontalLayout { height: 16px; spacing: 10px; Txt { text: root.it.size + (root.it.eta == "" ? "" : "  ·  " + root.it.eta + " left"); font-size: 13px; color: T.sub; } Txt { text: root.it.tags; font-size: 13px; color: T.sub; horizontal-alignment: right; overflow: elide; horizontal-stretch: 1; min-width: 0px; } }
             Txt { text: root.it.facts; font-size: 13px; color: T.sub; overflow: elide; min-width: 0px; } } }
     // The torrent's own progress is the line that parts it from the next.
+    if root.mode == 5: Rectangle { x: 12px; y: 3px; width: parent.width - 24px; height: parent.height - 6px; border-radius: 5px; clip: true; background: root.it.sel ? T.accent.mix(T.card, T.dark ? 22% : 13%) : ta.has-hover ? T.hover : T.card; border-width: T.palette == 5 || root.it.sel ? 1px : 0px; border-color: root.it.sel ? T.accent : T.line;
+        Rectangle { x: 0px; width: 5px; background: T.tone(root.it.tone); }
+        HorizontalLayout { x: 16px; y: 8px; height: 20px; width: parent.width - 28px; spacing: 6px; Txt { text: root.it.name; font-weight: 600; font-size: 14px; overflow: elide; min-width: 0px; vertical-alignment: center; } Rectangle { horizontal-stretch: 1; } for c in root.it.chips: ChipView { c: c; } }
+        HorizontalLayout { x: 16px; y: 32px; height: 36px; width: parent.width - 28px; spacing: 14px; property <length> w: parent.width;
+            Fact { name: "Size"; text: root.it.size == "" ? "–" : root.it.size; width: 66px; }
+            VerticalLayout { width: clamp(parent.w * 0.13, 96px, 190px); spacing: 2px; Label { text: "Progress"; } Rectangle { height: 18px; border-radius: 3px; clip: true; background: T.tone(root.it.tone).with-alpha(0.16); Rectangle { x: 0px; width: parent.width * clamp(root.it.progress, 0, 1); background: T.tone(root.it.tone).with-alpha(T.dark ? 0.5 : 0.38); } Txt { width: 100%; height: 100%; text: root.it.done; font-family: T.figures; font-weight: 600; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; } } }
+            Fact { name: "Down"; text: root.it.down == "" ? "0" : root.it.down; tint: root.it.down == "" ? T.sub : T.tone(1); width: 74px; } Fact { name: "Up"; text: root.it.up == "" ? "0" : root.it.up; tint: root.it.up == "" ? T.sub : T.tone(2); width: 74px; }
+            if self.w > 1090px: Fact { name: "Downloaded"; text: root.it.got; width: 72px; } if self.w > 1090px: Fact { name: "Uploaded"; text: root.it.given; width: 72px; }
+            if self.w > 620px: Fact { name: "Time left"; text: root.it.eta == "" ? "–" : root.it.eta; width: 64px; }
+            if self.w > 800px: Fact { name: "Seeds"; text: root.it.seeds; width: 72px; } if self.w > 800px: Fact { name: "Peers"; text: root.it.leeches; width: 72px; }
+            VerticalLayout { width: 118px; spacing: 2px; Label { text: "Status"; } HorizontalLayout { alignment: start; Rectangle { height: 18px; border-radius: 9px; width: min(118px, st.preferred-width + 18px); background: T.tone(root.it.tone); st := Txt { x: 9px; width: parent.width - 16px; height: 100%; text: root.it.status; font-size: 12px; font-weight: 600; color: T.on-accent; vertical-alignment: center; overflow: elide; } } } }
+            if self.w > 700px: Fact { name: "Ratio"; text: root.it.ratio; width: 46px; }
+            if self.w > 980px: Fact { name: "Added"; text: root.it.added; width: 90px; } Rectangle { horizontal-stretch: 1; } } }
     if root.mode < 4: Rectangle { x: 0px; y: parent.height - self.height; height: root.mode == 3 ? 1px : 2px; background: T.line; if root.mode < 3 && root.it.progress < 1: Rectangle { x: 0px; width: parent.width * max(root.it.progress, 0); background: T.tone(root.it.tone); } }
 }
 
@@ -75,14 +103,14 @@ component HeadCell inherits Tap { in property <string> text; in property <int> n
 component TableHead inherits Rectangle { height: 30px; background: T.panel;
     HorizontalLayout { x: 0px; width: parent.width; height: 29px; padding-left: 16px; padding-right: 16px; spacing: 14px;
         HeadCell { text: "Name"; n: 1; left: true; horizontal-stretch: 1; min-width: 0px; } HeadCell { text: "Status"; n: 2; left: true; width: 104px; } HeadCell { text: "Done"; n: 3; width: 48px; } HeadCell { text: "Size"; n: 4; width: 68px; } HeadCell { text: "Down"; n: 5; width: 76px; } HeadCell { text: "Up"; n: 6; width: 76px; } HeadCell { text: "Left"; n: 7; width: 62px; }
-        if root.width > 820px: HeadCell { text: "Ratio"; n: 8; width: 46px; } if root.width > 900px: HeadCell { text: "Seeds/peers"; n: 9; width: 124px; } }
+        if root.width > 820px: HeadCell { text: "Ratio"; n: 8; width: 46px; } if root.width > 1060px: HeadCell { text: "Seeds/peers"; n: 9; width: 124px; } }
     Rectangle { y: parent.height - 1px; height: 1px; background: T.line; } }
 
 // The servers side by side: one touch changes which one you're controlling.
 component ServerChip inherits Rectangle { in property <Server> s; in property <bool> block; property <bool> long;
     height: 40px; border-radius: 6px; background: s.active ? T.accent : c.has-hover ? T.hover : T.card; border-width: s.active ? 0px : 1px; border-color: T.line;
     accessible-role: tab; accessible-label: s.name + (s.state == 2 ? ", not reachable" : ""); accessible-item-selected: s.active; accessible-action-default => { App.server(s.id); }
-    c := TouchArea { mouse-cursor: pointer; clicked => { if (!root.long) { App.server(root.s.id); } root.long = false; } pointer-event(e) => { if (e.kind == PointerEventKind.down) { if (e.button == PointerEventButton.right) { App.server-edit(root.s.id); } else { hd.running = true; } } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { hd.running = false; } } moved => { if (abs(self.mouse-x - self.pressed-x) > 10px) { hd.running = false; } } }
+    c := TouchArea { mouse-cursor: pointer; clicked => { if (!root.long) { App.server(root.s.id); } root.long = false; } pointer-event(e) => { if (e.kind == PointerEventKind.down) { if (e.button == PointerEventButton.right) { Ptr.x = c.absolute-position.x + c.mouse-x; Ptr.y = c.absolute-position.y + c.mouse-y; App.do("server:" + root.s.id); } else { hd.running = true; } } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { hd.running = false; } } moved => { if (abs(self.mouse-x - self.pressed-x) > 10px) { hd.running = false; } } }
     hd := Timer { interval: 480ms; running: false; triggered => { self.running = false; if (c.pressed) { root.long = true; App.server-edit(root.s.id); } } }
     HorizontalLayout { padding-left: 12px; padding-right: 14px; spacing: 8px; alignment: start;
         VerticalLayout { alignment: center; Rectangle { width: 9px; height: 9px; border-radius: root.s.kind == 1 ? 4.5px : 1px; background: root.s.active ? T.on-accent : root.s.state == 2 ? transparent : T.of-kind(root.s.kind); border-width: root.s.state == 2 ? 2px : 0px; border-color: root.s.active ? T.on-accent : T.of-kind(root.s.kind); } }
@@ -94,7 +122,7 @@ component RowView inherits Rectangle {
     height: r.kind == 0 ? 42px : r.kind == 2 ? max(52px, tx.preferred-height + 20px) : r.kind == 3 || r.kind == 4 ? 74px : r.kind == 11 ? 152px : r.kind == 5 ? 58px : r.kind == 10 ? 34px : r.kind == 1 ? max(40px, fv.preferred-height + 20px) : r.kind == 8 || r.kind == 9 ? note.preferred-height + (r.kind == 8 ? 20px : 2px) : max(56px, tx.preferred-height + (r.kind == 7 && r.progress >= 0 ? 26px : 20px));
     background: hit.has-hover && tappable ? T.hover : transparent;
     accessible-role: button; accessible-label: r.title + (r.value == "" ? "" : ", " + r.value) + (r.kind == 2 ? (r.on ? ", on" : ", off") : ""); accessible-enabled: r.kind == 2 || tappable; accessible-action-default => { if (r.kind == 2) { App.flip(r.key, !r.on); } else { App.tap(r.key); } }
-    hit := TouchArea { enabled: root.tappable || root.r.kind == 2; mouse-cursor: self.enabled ? pointer : default; clicked => { if (root.r.kind == 2) { App.flip(root.r.key, !root.r.on); } else { App.tap(root.r.key); } } pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right && root.r.menu) { App.menu(root.r.key); } } }
+    hit := TouchArea { enabled: root.tappable || root.r.kind == 2; mouse-cursor: self.enabled ? pointer : default; clicked => { Ptr.x = hit.absolute-position.x + hit.mouse-x; Ptr.y = hit.absolute-position.y + hit.mouse-y; if (root.r.kind == 2) { App.flip(root.r.key, !root.r.on); } else { App.tap(root.r.key); } } pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right && (root.r.menu || root.r.kind == 1)) { Ptr.x = hit.absolute-position.x + hit.mouse-x; Ptr.y = hit.absolute-position.y + hit.mouse-y; App.menu(root.r.key); } } }
     if r.kind == 0: Txt { x: 16px; y: 18px; width: parent.width - 32px; text: r.title; font-size: 13px; font-weight: 700; color: T.accent; overflow: elide; }
     if r.kind == 1: Txt { x: 16px; y: 10px; width: parent.width * 0.36; text: r.title; font-size: 14px; color: T.sub; wrap: word-wrap; }
     fv := Txt { visible: r.kind == 1; x: parent.width * 0.36 + 28px; y: 10px; width: parent.width * 0.64 - 44px; text: r.kind == 1 ? r.value : ""; font-size: 14px; wrap: word-wrap; color: r.tone == 0 ? T.ink : T.tone(r.tone); }
@@ -114,7 +142,7 @@ component RowView inherits Rectangle {
 }
 
 component PageView inherits Rectangle {
-    in property <length> foot; in property <bool> edge; background: T.panel; clip: true;
+    in property <length> most: 100000px; in property <length> foot; in property <bool> edge; background: T.panel; clip: true;
     TouchArea { } // nothing behind it should be touchable
     VerticalLayout {
         Rectangle { height: 56px; HorizontalLayout { padding-left: 4px; padding-right: 6px; spacing: 2px;
@@ -123,8 +151,8 @@ component PageView inherits Rectangle {
             if App.page-extra != "": VerticalLayout { alignment: center; IconTap { icon: App.page-extra == "add" ? Ic.add : App.page-extra == "copy" ? Ic.copy : App.page-extra == "refresh" ? Ic.refresh : App.page-extra == "save" ? Ic.save : App.page-extra == "bin" ? Ic.bin : Ic.more; says: App.page-extra; tapped => { App.do("page-extra"); } } } } }
         if App.tabs.length > 0: Rectangle { height: 42px; HorizontalLayout { padding-left: 8px; padding-right: 8px; for t[i] in App.tabs: Tap { says: t; horizontal-stretch: 1; min-width: 0px; tapped => { App.tab(i); } Txt { width: 100%; height: 100%; text: t; font-size: 14px; font-weight: 600; color: App.page-tab == i ? T.accent : T.sub; horizontal-alignment: center; vertical-alignment: center; overflow: elide; } Rectangle { y: parent.height - 3px; height: 3px; background: App.page-tab == i ? T.accent : transparent; } } } }
         Rectangle { height: 2px; background: T.line; Rectangle { x: 0px; width: parent.width * clamp(App.page-progress, 0, 1); background: T.accent; } if App.page-busy: Rectangle { width: parent.width * 0.3; x: (parent.width + self.width) * mod(animation-tick() / 1.1s, 1) - self.width; background: T.accent; } }
-        lv := ListView { vertical-stretch: 1; property <int> k: App.page-kind; changed k => { self.content-y = 0px; } for r in App.rows: RowView { r: r; width: lv.visible-width; } }
-        if App.page-button != "": Rectangle { height: 66px; background: T.panel; Rectangle { y: 0px; height: 1px; background: T.line; } Btn { x: 16px; y: 11px; width: parent.width - 32px; text: App.page-button; tone: 1; on: !App.page-busy; tapped => { App.do("page-button"); } } }
+        lv := ListView { vertical-stretch: 1; property <int> k: App.page-kind; changed k => { self.content-y = 0px; } for r in App.rows: RowView { r: r; width: min(lv.visible-width, root.most); } }
+        if App.page-button != "": Rectangle { height: 66px; background: T.panel; Rectangle { y: 0px; height: 1px; background: T.line; } Btn { x: 16px; y: 11px; width: min(parent.width, root.most) - 32px; text: App.page-button; tone: 1; on: !App.page-busy; tapped => { App.do("page-button"); } } }
         Rectangle { height: root.foot; }
     }
 }
@@ -133,56 +161,106 @@ component Speeds inherits HorizontalLayout { spacing: 12px; property <bool> any:
     HorizontalLayout { spacing: 3px; VerticalLayout { alignment: center; Icon { source: Ic.down; size: 16px; tint: T.tone(1); } } Count { text: App.down; tint: T.ink; } }
     HorizontalLayout { spacing: 3px; VerticalLayout { alignment: center; Icon { source: Ic.up; size: 16px; tint: T.tone(2); } } Count { text: App.up; tint: T.ink; } } }
 
-component Middle inherits Rectangle {
-    in property <bool> wide; in property <bool> can-table; property <bool> table: mode == 1;
-    property <int> mode: App.layout == 2 ? 4 : App.layout == 3 || (App.layout == 4 && !can-table) ? 3 : can-table ? 1 : App.layout == 1 ? 2 : 0; property <int> across: mode == 4 ? max(1, floor((self.width - 12px) / 330px)) : 1;
-    VerticalLayout {
-        // Find, filter, slow mode - or, while choosing, what to do with the chosen ones.
-        Rectangle { height: 52px; background: App.selected > 0 ? T.wash : transparent;
-            if App.selected == 0: HorizontalLayout { padding-left: 12px; padding-right: 6px; spacing: 4px;
-                VerticalLayout { alignment: center; horizontal-stretch: 1; f := Field { height: 40px; hint: "Find a torrent"; text <=> App.find; edited(t) => { App.look(t); } if App.find != "": IconTap { icon: Ic.close; size: 18px; says: "Clear"; x: parent.width - 42px; y: -2px; tapped => { App.find = ""; App.look(""); } } } }
-                if !root.wide: VerticalLayout { alignment: center; Tap { says: "Show: " + App.filter-name; height: 40px; border-radius: 6px; width: fl.preferred-width + 36px; tapped => { App.do("filters"); } fl := Txt { x: 10px; height: 100%; text: App.filter-name; font-size: 14px; font-weight: 600; vertical-alignment: center; max-width: 110px; overflow: elide; } Icon { source: Ic.drop; size: 16px; x: parent.width - 22px; y: 12px; } } }
-                VerticalLayout { alignment: center; IconTap { icon: Ic.sort; says: "Sort"; tapped => { App.do("sort"); } } }
-                if root.wide: VerticalLayout { alignment: center; padding-left: 8px; padding-right: 6px; Btn { text: "Add torrent"; tone: 1; height: 40px; on: App.ready; tapped => { App.do("add"); } } } }
-            if App.selected > 0: HorizontalLayout { padding-left: 4px; padding-right: 6px;
-                VerticalLayout { alignment: center; IconTap { icon: Ic.close; says: "Stop choosing"; tapped => { App.do("clear"); } } }
-                Txt { text: App.selected + " chosen"; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                if root.width > 330px: VerticalLayout { alignment: center; IconTap { icon: Ic.tick; says: "Choose all"; tapped => { App.do("all"); } } }
-                VerticalLayout { alignment: center; IconTap { icon: Ic.play; says: "Start"; tapped => { App.do("start"); } } } VerticalLayout { alignment: center; IconTap { icon: Ic.stop; says: "Stop"; tapped => { App.do("stop"); } } } VerticalLayout { alignment: center; IconTap { icon: Ic.bin; says: "Remove"; tapped => { App.do("delete"); } } } VerticalLayout { alignment: center; IconTap { icon: Ic.more; says: "More"; tapped => { App.do("actions"); } } } } }
-        if App.notice != "": Rectangle { background: T.tone(App.notice-kind == 1 ? 3 : 4).with-alpha(0.14); HorizontalLayout { padding: 10px; padding-left: 16px; spacing: 10px; Txt { text: App.notice; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; } VerticalLayout { alignment: center; Btn { text: App.notice-kind == 3 ? "Server settings" : "Try now"; height: 38px; tapped => { App.do(App.notice-kind == 3 ? "fix" : "again"); } } } } }
-        if root.table: TableHead { }
-        Rectangle { vertical-stretch: 1; clip: true;
-            Rectangle { height: 1px; y: 0px; background: root.table ? transparent : T.line; }
-            if root.mode != 4: ls := ListView { y: root.table ? 0px : 1px; opacity: App.stale ? 0.55 : 1; for it in App.items: TorrentRow { it: it; mode: root.mode; choosing: App.selected > 0; height: root.mode == 1 ? (App.layout == 1 ? 28px : 38px) : root.mode == 2 ? 38px : root.mode == 3 ? 128px : 60px; width: ls.visible-width; } }
+// The torrents, in whichever shape, or the reason there are none.
+component Lists inherits Rectangle { in property <int> mode; clip: true; property <int> across: mode == 4 ? max(1, floor((self.width - 12px) / 330px)) : 1; property <length> tall: mode == 1 ? (App.layout == 1 ? 28px : 38px) : mode == 2 ? 38px : mode == 3 ? 128px : mode == 4 ? 150px : mode == 5 ? 80px : 60px;
+            Rectangle { height: 1px; y: 0px; background: root.mode == 1 ? transparent : T.line; }
+            if root.mode != 4: ls := ListView { property <int> look: App.look-at; changed look => { if (App.at < 0) { return; } if (App.at * root.tall + self.content-y < 0px) { self.content-y = -App.at * root.tall; } else if ((App.at + 1) * root.tall + self.content-y > self.visible-height) { self.content-y = self.visible-height - (App.at + 1) * root.tall; } } y: root.mode == 1 ? 0px : 1px; opacity: App.stale ? 0.55 : 1; for it in App.items: TorrentRow { it: it; mode: root.mode; choosing: App.selected > 0; height: root.tall; width: ls.visible-width; } }
             if root.mode == 4: cs := ListView { x: 6px; width: parent.width - 12px; opacity: App.stale ? 0.55 : 1; for n in ceil(App.items.length / root.across): Rectangle { height: 150px; width: cs.visible-width; for c in root.across: Rectangle { x: c * self.width; width: parent.width / root.across; if n * root.across + c < App.items.length: TorrentRow { it: App.items[n * root.across + c]; mode: 4; choosing: App.selected > 0; } } } }
             if App.wait != "": VerticalLayout { alignment: center; padding: 28px; spacing: 16px;
                 if App.notice-kind < 2: HorizontalLayout { alignment: center; Rectangle { width: 120px; height: 3px; border-radius: 1.5px; background: T.line; clip: true; Rectangle { width: 40px; x: (parent.width + self.width) * mod(animation-tick() / 1.2s, 1) - self.width; background: T.accent; } } }
                 Txt { text: App.wait; color: App.notice-kind < 2 ? T.sub : T.ink; horizontal-alignment: center; wrap: word-wrap; }
                 if App.notice-kind > 0: HorizontalLayout { alignment: center; spacing: 10px; if App.notice-kind == 2: Btn { text: "Try now"; tone: 1; tapped => { App.do("again"); } } Btn { text: "Server settings"; tapped => { App.do("fix"); } } } }
             if App.items.length == 0 && App.empty != "" && App.wait == "": VerticalLayout { alignment: center; padding: 32px; spacing: 16px; Txt { text: App.empty; color: T.sub; horizontal-alignment: center; wrap: word-wrap; } if App.servers.length == 0: HorizontalLayout { alignment: center; Btn { text: "Add a server"; tone: 1; tapped => { App.do("new-server"); } } } if App.servers.length > 0 && App.ready && App.find == "": HorizontalLayout { alignment: center; Btn { text: "Add torrent"; tone: 1; tapped => { App.do("add"); } } } }
-        }
+            // Below the last torrent there's room to click too.
+            if App.mouse && App.servers.length > 0: off := TouchArea { y: ceil(App.items.length / root.across) * root.tall + (App.items.length == 0 ? 0px : 4px); height: max(0px, parent.height - self.y); visible: self.height > 0px && !(App.items.length == 0 && App.wait != ""); property <bool> under-it: App.items.length == 0; enabled: !under-it; pointer-event(e) => { if (e.kind == PointerEventKind.down) { App.grab += 1; App.do("clear"); if (e.button == PointerEventButton.right) { Ptr.x = self.absolute-position.x + self.mouse-x; Ptr.y = self.absolute-position.y + self.mouse-y; App.do("empty"); } } } }
+}
+
+component Notice inherits VerticalLayout { if App.notice != "": Rectangle { background: T.tone(App.notice-kind == 1 ? 3 : 4).with-alpha(0.14); HorizontalLayout { padding: 10px; padding-left: 16px; spacing: 10px; Txt { text: App.notice; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; } VerticalLayout { alignment: center; Btn { text: App.notice-kind == 3 ? "Server settings" : "Try now"; height: 38px; tapped => { App.do(App.notice-kind == 3 ? "fix" : "again"); } } } } } }
+
+component Middle inherits Rectangle { property <int> mode: App.layout == 1 ? 2 : App.layout == 2 ? 4 : App.layout == 3 || App.layout == 4 ? 3 : 0;
+    VerticalLayout {
+        // Find, filter, slow mode - or, while choosing, what to do with the chosen ones.
+        Rectangle { height: 52px; background: App.selected > 0 ? T.wash : transparent;
+            if App.selected == 0: HorizontalLayout { padding-left: 12px; padding-right: 6px; spacing: 4px;
+                VerticalLayout { alignment: center; horizontal-stretch: 1; f := Field { height: 40px; hint: "Find a torrent"; text <=> App.find; edited(t) => { App.look(t); } if App.find != "": IconTap { icon: Ic.close; size: 18px; says: "Clear"; x: parent.width - 42px; y: -2px; tapped => { App.find = ""; App.look(""); } } } }
+                VerticalLayout { alignment: center; Tap { says: "Show: " + App.filter-name; height: 40px; border-radius: 6px; width: fl.preferred-width + 36px; tapped => { App.do("filters"); } fl := Txt { x: 10px; height: 100%; text: App.filter-name; font-size: 14px; font-weight: 600; vertical-alignment: center; max-width: 110px; overflow: elide; } Icon { source: Ic.drop; size: 16px; x: parent.width - 22px; y: 12px; } } }
+                VerticalLayout { alignment: center; IconTap { icon: Ic.sort; says: "Sort"; tapped => { App.do("sort"); } } }
+            }
+            if App.selected > 0: HorizontalLayout { padding-left: 4px; padding-right: 6px;
+                VerticalLayout { alignment: center; IconTap { icon: Ic.close; says: "Stop choosing"; tapped => { App.do("clear"); } } }
+                Txt { text: App.selected + " chosen"; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                if root.width > 330px: VerticalLayout { alignment: center; IconTap { icon: Ic.tick; says: "Choose all"; tapped => { App.do("all"); } } }
+                VerticalLayout { alignment: center; IconTap { icon: Ic.play; says: "Start"; tapped => { App.do("start"); } } } VerticalLayout { alignment: center; IconTap { icon: Ic.stop; says: "Stop"; tapped => { App.do("stop"); } } } VerticalLayout { alignment: center; IconTap { icon: Ic.bin; says: "Remove"; tapped => { App.do("delete"); } } } VerticalLayout { alignment: center; IconTap { icon: Ic.more; says: "More"; tapped => { App.do("actions"); } } } } }
+        Notice { }
+        Lists { vertical-stretch: 1; mode: root.mode; }
     }
 }
 
-component Sidebar inherits Rectangle { width: 226px; background: T.panel;
-    Rectangle { x: parent.width - 1px; width: 1px; background: T.line; }
-    VerticalLayout { padding-top: 12px;
-        VerticalLayout { padding-left: 12px; padding-right: 12px; spacing: 6px; for s in App.servers: ServerChip { s: s; block: true; } if App.servers.length == 0: Btn { text: "Add a server"; tapped => { App.do("new-server"); } } }
-        Rectangle { height: 10px; }
-        sl := ListView { vertical-stretch: 1; for s in App.sides: Tap { height: s.head ? 36px : 32px; width: sl.visible-width; on: !s.head; says: s.name; background: s.on ? T.wash : transparent; tapped => { App.side(s.key); }
-            Txt { x: 16px; y: s.head ? 14px : 0px; height: s.head ? self.preferred-height : parent.height; width: parent.width - 80px; text: s.name; font-size: s.head ? 13px : 14px; font-weight: s.head ? 700 : s.on ? 600 : 400; color: s.head ? T.accent : T.ink; vertical-alignment: center; overflow: elide; } Count { x: parent.width - 66px; width: 50px; text: s.count; } } }
-        Rectangle { height: 1px; background: T.line; }
-        VerticalLayout { padding: 6px;
-            Tap { height: 40px; border-radius: 6px; says: "Tools"; on: true; tapped => { App.do("tools"); } Icon { source: Ic.tools; size: 20px; x: 10px; y: 10px; } Txt { x: 40px; height: 100%; text: "Tools and settings"; font-size: 14px; font-weight: 600; vertical-alignment: center; } } } }
+// ---- A wide window ----
+component Stat inherits HorizontalLayout { in property <string> name; in property <string> a; in property <string> b; in property <color> tint: T.ink; height: 22px; Txt { text: root.name; font-size: 13px; color: T.sub; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide; } Count { width: 66px; text: root.a; tint: root.tint; } Count { width: 72px; text: root.b; tint: root.tint; } }
+component SpeedTile inherits Rectangle { in property <bool> down; in property <string> text; height: 44px; border-radius: 6px; background: T.tile; horizontal-stretch: 1;
+    HorizontalLayout { padding-left: 5px; padding-right: 7px; spacing: 1px; VerticalLayout { alignment: center; Icon { source: root.down ? Ic.down : Ic.up; size: 16px; tint: T.tone(root.down ? 1 : 2); } } Txt { text: root.text; font-family: T.figures; font-size: 16px; font-weight: 600; color: T.tone(root.down ? 1 : 2); vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; min-width: 0px; } } }
+component SideHead inherits Txt { font-size: 12px; font-weight: 700; color: T.sub; height: 16px; }
+component Sidebar inherits Rectangle { width: 240px; background: T.side;
+    VerticalLayout { padding-top: 10px;
+        Flickable { vertical-stretch: 1; content-height: sc.preferred-height;
+            sc := VerticalLayout { width: parent.width; padding-left: 12px; padding-right: 12px; padding-bottom: 10px; spacing: 6px; alignment: start;
+                for s in App.servers: ServerChip { s: s; block: true; } if App.servers.length == 0: Btn { text: "Add a server"; tapped => { App.do("new-server"); } }
+                Rectangle { height: 2px; }
+                SideHead { text: "Speed now"; } HorizontalLayout { spacing: 6px; SpeedTile { down: true; text: App.down; } SpeedTile { text: App.up; } }
+                Rectangle { height: 56px; Image { width: 100%; height: 100%; source: App.graph; image-fit: fill; opacity: App.stale ? 0.4 : 1; } Rectangle { y: parent.height - 1px; height: 1px; background: T.line; } }
+                Rectangle { height: 2px; }
+                HorizontalLayout { SideHead { text: "Totals"; horizontal-stretch: 1; } SideHead { width: 66px; text: "Session"; horizontal-alignment: right; } SideHead { width: 72px; text: "All time"; horizontal-alignment: right; } }
+                VerticalLayout { Stat { name: "Downloaded"; a: App.stats.got; b: App.stats.all-got; tint: T.tone(1); } Stat { name: "Uploaded"; a: App.stats.given; b: App.stats.all-given; tint: T.tone(2); } Stat { name: "Ratio"; b: App.stats.ratio; } Stat { name: "Free space"; b: App.stats.free; } }
+                Rectangle { height: 2px; }
+                for s in App.sides: VerticalLayout { spacing: 4px; SideHead { text: s.name; }
+                    Tap { height: 34px; border-radius: 6px; background: s.on ? T.accent.with-alpha(0.28) : T.tile; says: s.name + ", " + (s.on ? s.count : "all"); tapped => { App.do("part:" + s.key); } Txt { x: 10px; width: parent.width - 40px; height: 100%; text: s.on ? s.count : "All"; font-size: 14px; font-weight: s.on ? 600 : 400; color: s.on ? T.ink : T.sub; vertical-alignment: center; overflow: elide; } Icon { source: Ic.drop; size: 16px; tint: T.sub; x: parent.width - 24px; y: 9px; } } } } }
+        HorizontalLayout { height: 46px; padding: 3px; alignment: space-around; IconTap { height: 40px; icon: Ic.slow; says: App.slow ? "Slow mode is on" : "Slow mode"; tint: App.slow ? T.accent : T.ink; background: App.slow ? T.tile : transparent; on: App.ready; tapped => { App.do("slow"); } } IconTap { height: 40px; icon: Ic.server; says: "Servers"; tapped => { App.do("servers"); } } IconTap { height: 40px; icon: Ic.refresh; says: "Refresh (F5)"; on: App.servers.length > 0; tapped => { App.do("refresh"); } } IconTap { height: 40px; icon: Ic.sun; says: T.dark ? "Day" : "Night"; tapped => { App.do("theme"); } } } }
 }
-component Status inherits Rectangle { height: 34px; background: T.panel; Rectangle { y: 0px; height: 1px; background: T.line; }
-    HorizontalLayout { padding-left: 16px; padding-right: 12px; spacing: 20px; Txt { text: App.foot; font-size: 13px; color: T.sub; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 0px; } Speeds { }
-        VerticalLayout { alignment: center; Tap { says: "Slow mode"; height: 26px; border-radius: 4px; background: App.slow ? T.wash : transparent; on: App.ready; width: sm.preferred-width + 38px; tapped => { App.do("slow"); } Icon { source: Ic.slow; size: 16px; x: 8px; y: 5px; tint: App.slow ? T.accent : T.sub; } sm := Txt { x: 29px; height: 100%; text: App.slow ? "Slow mode on" : "Slow mode"; font-size: 13px; vertical-alignment: center; color: App.slow ? T.accent : T.sub; } } } } }
+component Gap inherits Rectangle { width: 13px; Rectangle { width: 1px; height: 24px; background: T.line; } }
+component Actions inherits HorizontalLayout { in property <bool> roomy; property <bool> any: App.selected > 0 && App.ready; padding-top: 5px; padding-bottom: 5px;
+    if root.roomy: Btn { height: 42px; width: 128px; text: "Add torrent"; tone: 1; on: App.ready; tapped => { App.do("add"); } } if !root.roomy: IconTap { height: 42px; icon: Ic.add; says: "Add torrent (Ctrl+N)"; on: App.ready; tapped => { App.do("add"); } }
+    Gap { } IconTap { height: 42px; icon: Ic.play; says: "Start"; on: root.any; tapped => { App.do("start"); } } IconTap { height: 42px; icon: Ic.stop; says: "Stop"; on: root.any; tapped => { App.do("stop"); } } IconTap { height: 42px; icon: Ic.bin; says: "Remove (Delete)"; on: root.any; tapped => { App.do("delete"); } } IconTap { height: 42px; icon: Ic.more; says: "More for the chosen torrents"; on: root.any; tapped => { App.do("menu"); } }
+    Gap { } if T.kind == 1: IconTap { height: 42px; icon: Ic.search; says: "Search for torrents"; on: App.ready; tapped => { App.do("search"); } } if T.kind == 1: IconTap { height: 42px; icon: Ic.rss; says: "RSS"; on: App.ready; tapped => { App.do("rss"); } } if T.kind == 1: IconTap { height: 42px; icon: Ic.log; says: "Log"; on: App.ready; tapped => { App.do("log"); } } IconTap { height: 42px; icon: Ic.gear; says: "Tools and settings (Ctrl+,)"; tapped => { App.do("tools"); } }
+}
+component Board inherits Rectangle { background: T.ground; property <int> mode: App.layout == 0 ? 5 : App.layout == 2 ? 4 : App.layout == 3 ? 3 : self.width >= 740px ? 1 : App.layout == 1 ? 2 : 3;
+    VerticalLayout {
+        Rectangle { height: 44px; HorizontalLayout { padding-left: 12px; padding-right: 12px; padding-top: 8px; f := Field { height: 36px; hint: "Find a torrent"; pad: 28px; text <=> App.find; edited(t) => { App.look(t); } Icon { source: Ic.search; size: 18px; tint: T.sub; x: 12px; y: 9px; } if App.find != "": IconTap { icon: Ic.close; size: 18px; says: "Clear"; x: parent.width - 40px; y: -4px; tapped => { App.find = ""; App.look(""); } } } } }
+        Rectangle { height: 48px; HorizontalLayout { padding-left: 8px; padding-right: 14px; spacing: 0px;
+            VerticalLayout { alignment: center; IconTap { height: 40px; icon: App.all-chosen == 2 ? Ic.box-on : App.all-chosen == 1 ? Ic.box-some : Ic.box; tint: App.all-chosen == 0 ? T.sub : T.accent; says: App.all-chosen == 2 ? "Choose none" : "Choose all (Ctrl+A)"; tapped => { App.do("all"); } } } VerticalLayout { alignment: center; IconTap { height: 40px; icon: Ic.list; tint: T.sub; says: "Layout"; tapped => { App.do("layout"); } } } VerticalLayout { alignment: center; padding-right: 6px; IconTap { height: 40px; icon: App.reverse ? Ic.up : Ic.down; tint: T.sub; says: "Turn the order around"; tapped => { App.do("reverse"); } } }
+            VerticalLayout { alignment: center; Tap { width: 190px; height: 36px; border-radius: 6px; background: T.card; says: "Sort by " + App.sort-name; tapped => { App.do("sort"); } Txt { x: 10px; y: 3px; text: "Sort by"; font-size: 10px; color: T.sub; } Txt { x: 10px; y: 15px; text: App.sort-name; font-size: 13px; font-weight: 600; } Icon { source: Ic.drop; size: 16px; tint: T.sub; x: parent.width - 24px; y: 10px; } } }
+            Txt { horizontal-stretch: 1; min-width: 0px; text: App.count; font-size: 13px; font-weight: 600; color: App.selected > 0 ? T.accent : T.sub; horizontal-alignment: right; vertical-alignment: center; overflow: elide; } } }
+        Notice { } if root.mode == 1: TableHead { } Lists { vertical-stretch: 1; mode: root.mode; } }
+}
+
+// A page over everything else, as big as what's in it.
+component DialogPage inherits Rectangle { in property <length> room; in property <length> across; width: min(500px, across - 40px); height: min(room, 58px + bl.preferred-height + 72px + 8px); background: T.panel; border-radius: 10px; border-width: 1px; border-color: T.line; clip: true; TouchArea { }
+    Txt { x: 16px; y: 0px; height: 56px; width: parent.width - 120px; text: App.page-title; font-size: 17px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+    if App.page-extra != "": IconTap { x: parent.width - 94px; y: 6px; icon: App.page-extra == "bin" ? Ic.bin : App.page-extra == "add" ? Ic.add : Ic.more; says: App.page-extra == "bin" ? "Remove" : "More"; tapped => { App.do("page-extra"); } } IconTap { x: parent.width - 50px; y: 6px; icon: Ic.close; says: "Close"; tapped => { App.do("back"); } }
+    Rectangle { y: 56px; height: 2px; background: T.line; clip: true; if App.page-busy: Rectangle { width: parent.width * 0.3; x: (parent.width + self.width) * mod(animation-tick() / 1.1s, 1) - self.width; background: T.accent; } }
+    fl := ScrollView { y: 58px; width: parent.width; height: parent.height - 58px - 72px; content-width: self.visible-width; content-height: bl.preferred-height; property <int> k: App.page-kind; changed k => { self.content-y = 0px; } bl := VerticalLayout { width: fl.visible-width; height: self.preferred-height; for r in App.rows: RowView { r: r; } } }
+    HorizontalLayout { y: parent.height - 62px; height: 46px; x: 16px; width: parent.width - 32px; spacing: 10px; alignment: end; Btn { text: App.page-button == "" ? "Close" : "Cancel"; min-width: 110px; tapped => { App.do("back"); } } if App.page-button != "": Btn { text: App.page-button; tone: 1; min-width: 130px; on: !App.page-busy; tapped => { App.do("page-button"); } } }
+}
+
+component MenuPanel inherits Rectangle { in property <[Choice]> list; in property <bool> beside; in property <int> at; background: T.card; border-radius: 8px; border-width: 1px; border-color: T.palette == 5 ? T.line : T.sub.with-alpha(0.45); clip: true;
+    TouchArea { }
+    ml := ListView { y: 6px; height: parent.height - 12px; for c[i] in root.list: Rectangle { height: c.line ? 9px : c.head ? 30px : 34px; width: ml.visible-width; accessible-role: button; accessible-label: c.text; accessible-enabled: c.on; accessible-action-default => { App.menu-pick(root.beside, i); }
+        if c.line: Rectangle { x: 0px; y: 4px; height: 1px; background: T.line; }
+        if c.head: Txt { x: 14px; width: parent.width - 28px; height: 100%; text: c.text; font-size: 12px; font-weight: 700; color: T.sub; vertical-alignment: center; overflow: elide; }
+        if !c.line && !c.head: Rectangle { x: 5px; width: parent.width - 10px; border-radius: 5px; background: root.at == i && c.on ? T.accent.with-alpha(T.dark ? 0.24 : 0.16) : transparent; opacity: c.on ? 1 : 0.42;
+            mt := TouchArea { changed has-hover => { if (self.has-hover) { App.over(root.beside, i); } } clicked => { App.menu-pick(root.beside, i); } }
+            Icon { x: 9px; y: 8px; size: 18px; source: c.tick == 1 ? Ic.box : c.tick == 2 ? Ic.box-on : c.tick == 3 ? Ic.tick : Ic.of(c.icon); tint: c.danger ? T.tone(4) : c.tick >= 2 ? T.accent : T.sub; }
+            HorizontalLayout { x: 37px; width: parent.width - 37px - (c.sub ? 30px : 10px); spacing: 10px; Txt { text: c.text; font-size: 14px; font-weight: c.tick == 3 ? 600 : 400; color: c.danger ? T.tone(4) : T.ink; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide; } if c.value != "": Txt { text: c.value; font-size: 13px; color: T.sub; vertical-alignment: center; } }
+            if c.sub: Icon { source: Ic.next; size: 16px; tint: T.sub; x: parent.width - 22px; y: 9px; } } } }
+}
 
 export component Main inherits Window {
     title: "Rusty Remote"; icon: @image-url("icon.png"); background: T.panel; default-font-family: T.font; min-width: 320px; min-height: 360px; preferred-width: 1180px; preferred-height: 760px;
-    property <bool> wide: self.width >= 820px; property <bool> below: App.layout == 4 && self.height >= 620px && self.width >= 980px; property <length> top: root.safe-area-insets.top; property <length> bottom: max(root.safe-area-insets.bottom, root.virtual-keyboard-size.height); property <bool> typing: root.virtual-keyboard-size.height > 0px;
-    changed wide => { App.wide = wide; } init => { App.wide = wide; }
+    property <bool> wide: self.width >= 820px; in-out property <length> pane: 300px; property <length> top: root.safe-area-insets.top; property <length> bottom: max(root.safe-area-insets.bottom, root.virtual-keyboard-size.height); property <bool> typing: root.virtual-keyboard-size.height > 0px;
+    changed wide => { App.wide = wide; } init => { App.wide = wide; keys.focus(); }
+    property <int> grab: App.grab; changed grab => { keys.focus(); }
+    keys := FocusScope { width: 0px; height: 0px; focus-on-click: false; key-pressed(e) => {
+        if (App.key(e.text == Key.UpArrow ? "up" : e.text == Key.DownArrow ? "down" : e.text == Key.LeftArrow ? "left" : e.text == Key.RightArrow ? "right" : e.text == Key.Return ? "enter" : e.text == Key.Delete ? "delete" : e.text == Key.Home ? "home" : e.text == Key.End ? "end" : e.text == Key.PageUp ? "pageup" : e.text == Key.PageDown ? "pagedown" : e.text == Key.F2 ? "f2" : e.text == Key.Escape ? "escape" : e.text == Key.Menu || (e.text == Key.F10 && e.modifiers.shift) ? "menu" : e.text, e.modifiers.control, e.modifiers.shift)) { return accept; } return reject; } }
     // A phone, or a narrow window.
     if !wide: VerticalLayout { padding-top: root.top; padding-left: root.safe-area-insets.left; padding-right: root.safe-area-insets.right;
         Rectangle { height: 54px; HorizontalLayout { padding-left: 12px; padding-right: 4px; spacing: 4px;
@@ -198,11 +276,21 @@ export component Main inherits Window {
         Rectangle { height: root.typing ? root.bottom : 0px; }
     }
     if wide: VerticalLayout { padding-top: root.top; padding-bottom: root.bottom; padding-left: root.safe-area-insets.left; padding-right: root.safe-area-insets.right;
-        HorizontalLayout { vertical-stretch: 1; if !App.page || root.width >= 1080px || root.below: Sidebar { }
-            VerticalLayout { horizontal-stretch: 1; Middle { wide: true; can-table: App.page && !root.below ? root.width >= 1560px : root.width >= 980px; background: T.ground; vertical-stretch: 1; min-width: 0px; min-height: 0px; }
-                if App.page && root.below: Rectangle { height: max(260px, root.height * 0.42); Rectangle { y: 0px; height: 2px; background: T.line; } PageView { y: 2px; height: parent.height - 2px; edge: true; } } }
-            if App.page && !root.below: Rectangle { width: clamp(root.width * 0.36, 360px, 560px); Rectangle { x: 0px; width: 1px; background: T.line; } PageView { x: 1px; width: parent.width - 1px; edge: true; } } }
-        Status { } }
+        HorizontalLayout { vertical-stretch: 1; if App.side-open: Sidebar { }
+            VerticalLayout { horizontal-stretch: 1; min-width: 0px;
+                Rectangle { height: 52px; background: T.panel; HorizontalLayout { padding-left: 6px; padding-right: 6px; spacing: 8px;
+                    VerticalLayout { alignment: center; IconTap { icon: Ic.menu; says: App.side-open ? "Hide the side panel" : "Show the side panel"; tapped => { App.do("side"); } } }
+                    if App.side-open: VerticalLayout { alignment: center; horizontal-stretch: 1; min-width: 0px; Txt { text: "Rusty Remote"; font-size: 17px; font-weight: 700; overflow: elide; } if App.foot != "": Txt { text: App.foot; font-size: 12px; color: T.sub; overflow: elide; min-width: 0px; } }
+                    if !App.side-open: VerticalLayout { alignment: center; horizontal-stretch: 1; min-width: 0px; HorizontalLayout { alignment: start; spacing: 6px; for s in App.servers: ServerChip { s: s; } } } if !App.side-open: Speeds { }
+                    Actions { roomy: root.width >= 1080px; } }
+                    Rectangle { y: parent.height - 1px; height: 1px; background: T.line; } }
+                area := Rectangle { vertical-stretch: 1; min-height: 0px; property <bool> below: App.under == 0 && self.height >= 460px; property <length> pane: clamp(root.pane, 170px, max(170px, self.height - 210px));
+                    Board { y: 0px; width: 100%; height: parent.height - (area.below ? area.pane : 0px); }
+                    if App.under == 0 && !area.below: Rectangle { background: T.panel; if App.place == 0: PageView { edge: true; most: 900px; } }
+                    if area.below: Rectangle { y: parent.height - area.pane; height: area.pane; background: T.panel; if App.place == 0: PageView { y: 5px; height: parent.height - 5px; edge: true; most: 900px; }
+                        Rectangle { y: 0px; height: 5px; background: grip.has-hover || grip.pressed ? T.accent : T.line; } grip := TouchArea { y: -2px; height: 9px; mouse-cursor: ns-resize; property <length> was; changed pressed => { if (self.pressed) { self.was = area.pane; } } moved => { root.pane = clamp(area.pane - (self.mouse-y - self.pressed-y), 170px, area.height - 210px); } } }
+                    if App.under == 1: Rectangle { background: T.panel; if App.place == 1: PageView { most: 900px; } } } } } }
+    if wide && App.page && App.place == 2: Rectangle { background: #0009; TouchArea { } DialogPage { across: root.width; room: root.height - root.top - root.bottom - 60px; } }
     if !wide && App.page: Rectangle { background: T.panel; PageView { x: root.safe-area-insets.left; width: parent.width - root.safe-area-insets.left - root.safe-area-insets.right; y: root.top; height: parent.height - root.top; foot: root.bottom; } }
     // Choices.
     if App.sheet != "": Rectangle { background: #0008; TouchArea { clicked => { App.pick(-1); } }
@@ -215,6 +303,14 @@ export component Main inherits Window {
             dl := VerticalLayout { padding: 20px; spacing: 14px; Txt { text: App.dialog; font-weight: 700; font-size: 17px; wrap: word-wrap; } if App.dialog-text != "": Txt { text: App.dialog-text; wrap: word-wrap; color: T.sub; font-size: 14px; }
                 if App.dialog-tick != "": Rectangle { height: 40px; TouchArea { clicked => { App.dialog-ticked = !App.dialog-ticked; } } Txt { height: 100%; text: App.dialog-tick; vertical-alignment: center; width: parent.width - 56px; overflow: elide; x: 0px; } Switch { on: App.dialog-ticked; x: parent.width - 44px; y: 7px; } }
                 HorizontalLayout { spacing: 10px; Btn { text: "Cancel"; horizontal-stretch: 1; tapped => { App.answer(false); } } Btn { text: App.dialog-yes; tone: App.dialog-danger ? 2 : 1; horizontal-stretch: 1; tapped => { App.answer(true); } } } } } }
+    if App.menu-up: menus := Rectangle { property <length> mh: min(App.menu-tall * 1px, parent.height - 12px); property <length> mx: max(6px, min(Ptr.x, parent.width - 276px)); property <length> my: Ptr.y + mh > parent.height - 6px ? max(6px, parent.height - mh - 6px) : Ptr.y; property <length> sh: min(App.sub-tall * 1px, parent.height - 12px);
+        TouchArea { pointer-event(e) => { if (e.kind == PointerEventKind.down) { App.menu-away(self.mouse-x / 1px, self.mouse-y / 1px, e.button == PointerEventButton.right); } } }
+        MenuPanel { list: App.choices; at: App.sub-of >= 0 ? App.sub-of : App.menu-at; x: menus.mx; y: menus.my; width: 270px; height: menus.mh; }
+        if App.sub-of >= 0: MenuPanel { list: App.sub; beside: true; at: App.sub-at; width: 260px; height: menus.sh; x: menus.mx + 266px + self.width > menus.width ? max(6px, menus.mx - self.width + 4px) : menus.mx + 266px; y: max(6px, min(menus.my + App.sub-y * 1px, menus.height - self.height - 6px)); } }
+    // What a button without words does.
+    property <string> tip: App.mouse && !App.menu-up ? Ptr.tip : ""; property <bool> tip-on; changed tip => { tip-on = false; tw.running = tip != ""; }
+    tw := Timer { interval: 550ms; running: false; triggered => { self.running = false; root.tip-on = true; } }
+    if root.tip-on && root.tip != "": Rectangle { width: tl.preferred-width + 20px; height: 28px; border-radius: 5px; background: T.ink; x: clamp(Ptr.tip-x - self.width / 2, 6px, root.width - self.width - 6px); y: Ptr.tip-y + 34px > root.height ? Ptr.tip-y - 76px : Ptr.tip-y + 2px; tl := Txt { x: 10px; height: 100%; text: root.tip; color: T.panel; font-size: 13px; vertical-alignment: center; } }
     if App.toast != "": Rectangle { width: min(parent.width - 32px, tt.preferred-width + 36px); height: tt2.preferred-height; x: (parent.width - self.width) / 2; y: parent.height - root.bottom - self.height - 76px; background: T.ink; border-radius: 8px;
         tt := Txt { visible: false; text: App.toast; font-size: 14px; } tt2 := VerticalLayout { padding: 12px; padding-left: 18px; padding-right: 18px; Txt { text: App.toast; color: T.panel; font-size: 14px; wrap: word-wrap; } } TouchArea { clicked => { App.do("quiet"); } } }
 }
