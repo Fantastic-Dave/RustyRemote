@@ -259,6 +259,8 @@ export component Main inherits Window {
     property <bool> wide: self.width >= 820px && (App.mouse || self.height >= 520px); in-out property <length> pane: 300px; property <length> top: root.safe-area-insets.top; property <length> bottom: max(root.safe-area-insets.bottom, root.virtual-keyboard-size.height); property <bool> typing: root.virtual-keyboard-size.height > 0px;
     changed wide => { App.wide = wide; } init => { App.wide = wide; keys.focus(); }
     property <int> grab: App.grab; changed grab => { keys.focus(); }
+    // With the keyboard gone nobody is typing, and a blinking cursor would redraw the screen for nothing.
+    changed typing => { if (!root.typing && !App.mouse) { keys.focus(); } }
     keys := FocusScope { width: 0px; height: 0px; focus-on-click: false; key-pressed(e) => {
         if (App.key(e.text == Key.UpArrow ? "up" : e.text == Key.DownArrow ? "down" : e.text == Key.LeftArrow ? "left" : e.text == Key.RightArrow ? "right" : e.text == Key.Return ? "enter" : e.text == Key.Delete ? "delete" : e.text == Key.Home ? "home" : e.text == Key.End ? "end" : e.text == Key.PageUp ? "pageup" : e.text == Key.PageDown ? "pagedown" : e.text == Key.F2 ? "f2" : e.text == Key.Escape ? "escape" : e.text == Key.Menu || (e.text == Key.F10 && e.modifiers.shift) ? "menu" : e.text, e.modifiers.control, e.modifiers.shift)) { return accept; } return reject; } }
     // A phone, or a narrow window.
