@@ -14,14 +14,14 @@ jobs:
     name: Is it ready to go out?
     runs-on: ubuntu-24.04
     outputs: { version: "${{ steps.v.outputs.version }}" }
-    env: { GH_TOKEN: "${{ github.token }}", KEY: "${{ secrets.SIGNING_KEY != '' }}", PASS: "${{ secrets.SIGNING_PASSWORD != '' }}", TRIAL: "${{ inputs.trial }}" }
+    env: { GH_TOKEN: "${{ github.token }}", KEY: "${{ secrets.ANDROID_KEY != '' }}", PASS: "${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}", TRIAL: "${{ inputs.trial }}" }
     steps:
       - uses: actions/checkout@v4
       - id: v
         run: |
           V=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1); echo "version=$V" >> "$GITHUB_OUTPUT"; echo "Version $V"; [ "$TRIAL" = true ] && exit 0; bad=0
           no() { echo "::error::$1"; bad=1; }
-          [ "$KEY" = true ] && [ "$PASS" = true ] || no "The secrets SIGNING_KEY and SIGNING_PASSWORD are missing. Add them under Settings, Secrets and variables, Actions."
+          [ "$KEY" = true ] && [ "$PASS" = true ] || no "The secrets ANDROID_KEY and ANDROID_KEYSTORE_PASSWORD are missing. Add them under Settings, Secrets and variables, Actions."
           if gh release view "v$V" >/dev/null 2>&1; then no "Version $V is already out. Raise the version in Cargo.toml first."; fi
           [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$V" ] || no "The tag is $GITHUB_REF_NAME but Cargo.toml says $V."
           grep -qF "$V" RELEASE.md || no "RELEASE.md doesn't mention $V. Write what's new first."
@@ -48,14 +48,14 @@ jobs:
           mkdir files; cp box/android-unsigned/*.apk box/windows/*.exe box/linux-*/* files/; ls -la files; [ $(ls files | wc -l) = 16 ]; [ $(ls files | grep -cF "RustyRemote-$V-") = 16 ]
       # The only step that sees the key.
       - name: Sign for Android
-        env: { KEY: "${{ secrets.SIGNING_KEY }}", KEYPASS: "${{ secrets.SIGNING_PASSWORD }}", CERT: a1a4e1a744a13935a886a332eece649323063c041391b620b423d1317d60a01e }
+        env: { KEY: "${{ secrets.ANDROID_KEY }}", KEYPASS: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}", CERT: a1a4e1a744a13935a886a332eece649323063c041391b620b423d1317d60a01e }
         run: |
           BT=$ANDROID_HOME/build-tools/35.0.0; K=$RUNNER_TEMP/key.p12; trap 'rm -f "$K"' EXIT
-          if [ -n "$KEY" ]; then printf %s "$KEY" | tr -d '[:space:]' | base64 -d > "$K" || { echo "::error::SIGNING_KEY isn't the whole text of the key file."; exit 1; }
+          if [ -n "$KEY" ]; then printf %s "$KEY" | tr -d '[:space:]' | base64 -d > "$K" || { echo "::error::ANDROID_KEY isn't the whole text of the key file."; exit 1; }
           elif [ "$TRIAL" = true ]; then echo "::warning::No key yet, so this trial signs with a throwaway one."; export KEYPASS=throwaway; CERT=; keytool -genkeypair -storetype PKCS12 -keystore "$K" -storepass "$KEYPASS" -alias t -keyalg RSA -dname CN=t -validity 9
           else exit 1; fi
           for f in files/*.apk; do
-            "$BT/apksigner" sign --ks "$K" --ks-pass env:KEYPASS --min-sdk-version 26 "$f" || { echo "::error::Signing failed. Check SIGNING_KEY and SIGNING_PASSWORD."; exit 1; }
+            "$BT/apksigner" sign --ks "$K" --ks-pass env:KEYPASS --min-sdk-version 26 "$f" || { echo "::error::Signing failed. Check ANDROID_KEY and ANDROID_KEYSTORE_PASSWORD."; exit 1; }
             rm -f "$f.idsig"; "$BT/apksigner" verify --min-sdk-version 26 --print-certs "$f" | tee cert.txt; [ -z "$CERT" ] || grep -q "$CERT" cert.txt || { echo "::error::That's a different key from the one earlier versions were signed with, so phones would refuse the update."; exit 1; }
           done
       - name: The Linux package installs
