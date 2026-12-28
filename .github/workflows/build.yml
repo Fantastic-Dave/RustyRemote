@@ -1,8 +1,11 @@
 name: Build
+# By itself on every push and pull request, and as the first step of a release.
 on:
   workflow_dispatch:
+  workflow_call:
+  pull_request:
   push: { branches: [main] }
-concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: true }
+concurrency: { group: "build-${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   linux:
     strategy: { fail-fast: false, matrix: { include: [ { t: x86_64-unknown-linux-gnu, n: x86_64, d: amd64, on: ubuntu-24.04 }, { t: aarch64-unknown-linux-gnu, n: aarch64, d: arm64, on: ubuntu-24.04-arm }, { t: armv7-unknown-linux-gnueabihf, n: armv7, d: armhf, on: ubuntu-24.04 } ] } }
@@ -104,11 +107,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "pictures-android-${{ matrix.api }}", path: shots }
-  # Pictures and unsigned APKs, on a branch of their own that's replaced each time. The APKs are signed elsewhere, because the key isn't on GitHub.
+  # Pictures and unsigned APKs, on a branch of their own that's replaced each time. Only release.yml signs them.
   outbox:
     name: Leave the results on a branch
     needs: [try-windows, try-android]
-    if: always()
+    if: always() && github.workflow == 'Build' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     permissions: { contents: write }
     steps:

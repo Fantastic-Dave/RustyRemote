@@ -67,7 +67,7 @@ That's all for a computer with Rust. For the rest, `.github/workflows/build.yml`
 | `core/examples/live.rs` | Tests against a real server. It changes the server's data |
 | `tests/stand-in.py` | Pretend servers with any number of torrents |
 
-To publish a version: raise `version` in `Cargo.toml` and push. Every push builds all files and leaves them on the `outbox` branch, with the APKs unsigned. Sign those, put everything on the `ready` branch, and run the Publish release workflow by hand. The updater finds the files by the ends of their names. Mark a release as a pre-release to have the app call it untested.
+Every push and pull request builds and tries all files for Android, Windows and Linux. To publish a version, raise `version` in `Cargo.toml`, write what's new in `RELEASE.md`, push, and run the [Publish release](https://github.com/Fantastic-Dave/RustyRemote/actions/workflows/publish.yml) workflow (pushing a tag like `v1.2.3` does the same). It builds everything afresh, tests against real servers, signs the APKs and makes the release. It needs two repository secrets: `SIGNING_KEY`, the key file as base64, and `SIGNING_PASSWORD`. The updater finds the files by the ends of their names, and calls a pre-release untested.
 
 ## Licence
 

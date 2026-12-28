@@ -1,19 +1,75 @@
 name: Publish release
-# Run by hand by the owner. Takes the signed files from the "ready" branch.
-on: workflow_dispatch
+run-name: "${{ inputs.trial && 'Trial of a release' || 'Publish release' }}"
+# Builds every platform, tests, signs and publishes. Started by the owner, by hand or with a tag like v1.2.3.
+on:
+  workflow_dispatch:
+    inputs:
+      untested: { description: "Mark it as untested", type: boolean, default: true }
+      trial: { description: "Only try it: publish nothing", type: boolean, default: false }
+  push: { tags: ["v*"] }
+permissions: { contents: read }
+concurrency: { group: publish }
 jobs:
-  publish:
+  plan:
+    name: Is it ready to go out?
     runs-on: ubuntu-24.04
-    permissions: { contents: write }
-    env: { GH_TOKEN: "${{ github.token }}" }
+    outputs: { version: "${{ steps.v.outputs.version }}" }
+    env: { GH_TOKEN: "${{ github.token }}", KEY: "${{ secrets.SIGNING_KEY != '' }}", PASS: "${{ secrets.SIGNING_PASSWORD != '' }}", TRIAL: "${{ inputs.trial }}" }
     steps:
       - uses: actions/checkout@v4
-        with: { ref: ready }
-      - run: sha256sum -c SHA256SUMS && for f in files/*.apk; do $ANDROID_HOME/build-tools/35.0.0/apksigner verify --min-sdk-version 26 "$f" || exit 1; done
-      # A draft until every file is there, then a pre-release, which the app calls untested.
-      - run: |
-          T=$(cat TAG); gh release create "$T" --draft --prerelease --target "$(cat COMMIT)" --title "Rusty Remote ${T#v} (untested)" --notes-file NOTES.md
-          gh release upload "$T" files/* && gh release edit "$T" --draft=false
+      - id: v
+        run: |
+          V=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1); echo "version=$V" >> "$GITHUB_OUTPUT"; echo "Version $V"; [ "$TRIAL" = true ] && exit 0; bad=0
+          no() { echo "::error::$1"; bad=1; }
+          [ "$KEY" = true ] && [ "$PASS" = true ] || no "The secrets SIGNING_KEY and SIGNING_PASSWORD are missing. Add them under Settings, Secrets and variables, Actions."
+          if gh release view "v$V" >/dev/null 2>&1; then no "Version $V is already out. Raise the version in Cargo.toml first."; fi
+          [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$V" ] || no "The tag is $GITHUB_REF_NAME but Cargo.toml says $V."
+          grep -qF "$V" RELEASE.md || no "RELEASE.md doesn't mention $V. Write what's new first."
+          exit $bad
+  build:
+    needs: plan
+    permissions: { contents: write }
+    uses: ./.github/workflows/build.yml
+  check:
+    needs: plan
+    uses: ./.github/workflows/check.yml
+  publish:
+    name: Sign and publish
+    needs: [plan, build, check]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    env: { V: "${{ needs.plan.outputs.version }}", TRIAL: "${{ inputs.trial }}" }
+    steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: box }
+      - name: Put the files together
+        run: |
+          mkdir files; cp box/android-unsigned/*.apk box/windows/*.exe box/linux-*/* files/; ls -la files; [ $(ls files | wc -l) = 16 ]; [ $(ls files | grep -cF "RustyRemote-$V-") = 16 ]
+      # The only step that sees the key.
+      - name: Sign for Android
+        env: { KEY: "${{ secrets.SIGNING_KEY }}", KEYPASS: "${{ secrets.SIGNING_PASSWORD }}", CERT: a1a4e1a744a13935a886a332eece649323063c041391b620b423d1317d60a01e }
+        run: |
+          BT=$ANDROID_HOME/build-tools/35.0.0; K=$RUNNER_TEMP/key.p12; trap 'rm -f "$K"' EXIT
+          if [ -n "$KEY" ]; then printf %s "$KEY" | tr -d '[:space:]' | base64 -d > "$K" || { echo "::error::SIGNING_KEY isn't the whole text of the key file."; exit 1; }
+          elif [ "$TRIAL" = true ]; then echo "::warning::No key yet, so this trial signs with a throwaway one."; export KEYPASS=throwaway; CERT=; keytool -genkeypair -storetype PKCS12 -keystore "$K" -storepass "$KEYPASS" -alias t -keyalg RSA -dname CN=t -validity 9
+          else exit 1; fi
+          for f in files/*.apk; do
+            "$BT/apksigner" sign --ks "$K" --ks-pass env:KEYPASS --min-sdk-version 26 "$f" || { echo "::error::Signing failed. Check SIGNING_KEY and SIGNING_PASSWORD."; exit 1; }
+            rm -f "$f.idsig"; "$BT/apksigner" verify --min-sdk-version 26 --print-certs "$f" | tee cert.txt; [ -z "$CERT" ] || grep -q "$CERT" cert.txt || { echo "::error::That's a different key from the one earlier versions were signed with, so phones would refuse the update."; exit 1; }
+          done
+      - name: The Linux package installs
+        run: sudo apt-get update -q; sudo apt-get install -yq ./files/*-amd64.deb; if ldd /usr/bin/rustyremote | grep 'not found'; then exit 1; fi
+      - run: sha256sum files/*
+      - uses: actions/upload-artifact@v4
+        with: { name: "RustyRemote-${{ needs.plan.outputs.version }}-all-platforms", path: files }
+      # A draft until every file is there.
+      - name: Publish
+        if: ${{ !inputs.trial }}
+        env: { GH_TOKEN: "${{ github.token }}", UNTESTED: "${{ github.event_name == 'push' || inputs.untested }}" }
+        run: |
+          T="Rusty Remote $V"; P=; [ "$UNTESTED" = true ] && { T="$T (untested)"; P=--prerelease; }
+          gh release create "v$V" --draft $P --target "$GITHUB_SHA" --title "$T" --notes-file RELEASE.md files/* && gh release edit "v$V" --draft=false
       - name: Look for it the way the app does
+        if: ${{ !inputs.trial }}
         run: sleep 10; cargo run -q -p rustyremote-core --example update
