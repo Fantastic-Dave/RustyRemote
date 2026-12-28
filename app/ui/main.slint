@@ -256,7 +256,7 @@ component MenuPanel inherits Rectangle { in property <[Choice]> list; in propert
 
 export component Main inherits Window {
     title: "Rusty Remote"; icon: @image-url("icon.png"); background: T.panel; default-font-family: T.font; min-width: 320px; min-height: 360px; preferred-width: 1180px; preferred-height: 760px;
-    property <bool> wide: self.width >= 820px; in-out property <length> pane: 300px; property <length> top: root.safe-area-insets.top; property <length> bottom: max(root.safe-area-insets.bottom, root.virtual-keyboard-size.height); property <bool> typing: root.virtual-keyboard-size.height > 0px;
+    property <bool> wide: self.width >= 820px && (App.mouse || self.height >= 520px); in-out property <length> pane: 300px; property <length> top: root.safe-area-insets.top; property <length> bottom: max(root.safe-area-insets.bottom, root.virtual-keyboard-size.height); property <bool> typing: root.virtual-keyboard-size.height > 0px;
     changed wide => { App.wide = wide; } init => { App.wide = wide; keys.focus(); }
     property <int> grab: App.grab; changed grab => { keys.focus(); }
     keys := FocusScope { width: 0px; height: 0px; focus-on-click: false; key-pressed(e) => {
