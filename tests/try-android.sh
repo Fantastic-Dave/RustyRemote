@@ -16,6 +16,9 @@ adb shell am start -a android.intent.action.VIEW -d "'magnet:?xt=urn:btih:012345
 adb shell cmd uimode night yes; sleep 3; shot 6-night; adb shell settings put system user_rotation 1; adb shell settings put system accelerometer_rotation 0; sleep 4; shot 7-wide; adb shell settings put system user_rotation 0; sleep 3
 adb shell am start -W -n $P/.MainActivity; sleep 3; front() { adb shell dumpsys window | grep -E 'mCurrentFocus' | grep -q $P || { echo "the app isn't in front"; exit 1; }; }; front
 adb shell dumpsys meminfo $P | grep -E 'TOTAL|Native Heap|Graphics|\.so|EGL|GL' ; A=$(adb shell "cat /proc/\$(pidof $P)/stat" | awk '{print $14+$15}'); sleep 20; B=$(adb shell "cat /proc/\$(pidof $P)/stat" | awk '{print $14+$15}'); echo "CPU over 20 s on the screen: $((B - A)) hundredths of a second"
+# Where it went, and what was on the screen, for when that number is odd.
+threads() { adb shell "for t in /proc/\$(pidof $P)/task/*; do echo \$(cat \$t/comm) \$(cut -d' ' -f14,15 \$t/stat | tr ' ' '+'); done" | sort -t+ -k2 -n | tail -5; }
+threads; sleep 20; threads; C=$(adb shell "cat /proc/\$(pidof $P)/stat" | awk '{print $14+$15}'); echo "CPU over the next 20 s: $((C - B)) hundredths of a second"; shot 8-measured; [ -n "$SHOW" ] && { echo PICTURE; base64 -w0 shots/8-measured.png; echo; }
 front; kill $Q; sleep 14; front; shot 9-lost; python3 tests/stand-in.py q 200 >/dev/null 2>&1 & Q=$!; sleep 34; front; shot 9-regained
 adb shell input keyevent HOME; sleep 3; A=$(adb shell "cat /proc/\$(pidof $P)/stat" | awk '{print $14+$15}'); sleep 20; B=$(adb shell "cat /proc/\$(pidof $P)/stat" | awk '{print $14+$15}'); echo "CPU over 20 s in the background: $((B - A)) hundredths of a second"
 adb shell am start -W -n $P/.MainActivity; sleep 3; shot 8-again
